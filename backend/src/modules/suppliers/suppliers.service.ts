@@ -141,6 +141,15 @@ export class SuppliersService {
       if (!bill) throw new NotFoundException('Conta não encontrada');
       if ('supplierId' in dto && !dto.supplierId) dto.supplierId = null;
       if ('customerId' in dto && !dto.customerId) dto.customerId = null;
+      // Conta já paga (ou com baixa parcial) pode ter os dados cadastrais corrigidos, mas não o que
+      // define o pagamento: o lançamento de caixa gerado na baixa é imutável no banco, e mudar o valor
+      // aqui deixaria conta e caixa divergentes. Para corrigir o valor, use "Reverter pagamento".
+      if (['pago', 'parcial'].includes(bill.status)) {
+        if ('value' in dto && Math.abs(Number(dto.value) - Number(bill.value)) > 0.004) {
+          throw new BadRequestException('O valor de uma conta já paga não pode ser alterado. Use "Reverter pagamento" e pague de novo com o valor certo.');
+        }
+        for (const key of ['value', 'paidValue', 'paidAt', 'status', 'type', 'installments', 'installmentNumber', 'tenantId', 'purchaseId']) delete dto[key];
+      }
       Object.assign(bill, dto);
       const saved = await repo.save(bill);
       await this.syncPurchaseForecast(manager, saved);

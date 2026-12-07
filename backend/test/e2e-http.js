@@ -137,6 +137,19 @@ const call = async (method, path, token, body, headers = {}) => {
     const mov = await one("SELECT tenant_id, type, is_forecast FROM financial_movements WHERE bill_id=$1", [bill]);
     assert.equal(mov.tenant_id, A); assert.equal(mov.type, 'despesa'); assert.equal(mov.is_forecast, false);
   });
+  await check('conta paga: edita dados cadastrais (mesmo payload da tela) e continua paga', async () => {
+    const r = await call('PATCH', '/bills/' + bill, tokenA, { type: 'pagar', supplierId: supplier, customerId: null, description: 'Conta A corrigida', value: 250, dueDate: day, category: 'aluguel', installments: 1, documentNumber: 'NF-9', paymentMethod: 'pix', observations: 'ajuste', status: 'pendente', paidValue: 0 });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const b = await one('SELECT description, category, document_number, status, paid_value, value FROM bills WHERE id=$1', [bill]);
+    assert.equal(b.description, 'Conta A corrigida'); assert.equal(b.category, 'aluguel'); assert.equal(b.document_number, 'NF-9');
+    assert.equal(b.status, 'pago'); assert.equal(Number(b.paid_value), 250); assert.equal(Number(b.value), 250);
+  });
+  await check('conta paga: alterar o valor e recusado (400) e nada muda', async () => {
+    const r = await call('PATCH', '/bills/' + bill, tokenA, { description: 'outra', value: 300 });
+    assert.equal(r.status, 400, JSON.stringify(r.json));
+    const b = await one('SELECT description, value FROM bills WHERE id=$1', [bill]);
+    assert.equal(b.description, 'Conta A corrigida'); assert.equal(Number(b.value), 250);
+  });
 
   console.log('Baixa com multa e juros (venda e contrato)');
   const cust = (await one("INSERT INTO customers (tenant_id, name) VALUES ($1,'Cliente A') RETURNING id", [A])).id;

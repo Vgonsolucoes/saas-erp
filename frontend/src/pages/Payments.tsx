@@ -991,7 +991,7 @@ export function Payments() {
                       <td className="table-cell">
                         <ActionMenu items={[
                           { label: 'Pagar', icon: <DollarSign className="w-4 h-4 text-green-600" />, onClick: () => openPay(row.data), hidden: !['pendente', 'vencido', 'parcial'].includes(row.data.status) },
-                          { label: 'Editar', icon: <Edit2 className="w-4 h-4 text-blue-600" />, onClick: () => openEditBill(row.data), hidden: !['pendente', 'vencido'].includes(row.data.status) },
+                          { label: 'Editar', icon: <Edit2 className="w-4 h-4 text-blue-600" />, onClick: () => openEditBill(row.data), hidden: !['pendente', 'vencido', 'pago', 'parcial'].includes(row.data.status) },
                           { label: 'Cancelar', icon: <Ban className="w-4 h-4 text-orange-600" />, onClick: () => cancelBill(row.data.id), hidden: !['pendente', 'vencido'].includes(row.data.status) },
                           { label: 'Reverter pagamento', icon: <Undo2 className="w-4 h-4 text-amber-600" />, onClick: () => revertBillPayment(row.data), hidden: !['pago', 'parcial'].includes(row.data.status) },
                           { label: 'Excluir', icon: <Trash2 className="w-4 h-4" />, danger: true, onClick: () => removeBill(row.data.id), hidden: !isAdmin },
@@ -1290,6 +1290,13 @@ export function Payments() {
             <div className="p-6 space-y-4">
               {error && <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>}
 
+              {editingBill && ['pago', 'parcial'].includes(editingBill.status) && (
+                <div className="p-3 bg-amber-50 text-amber-800 rounded-lg text-sm">
+                  Esta conta já tem pagamento registrado. O valor não pode ser alterado aqui: para corrigi-lo, use "Reverter pagamento" e pague de novo.
+                  As demais alterações valem para a conta; o lançamento de caixa já registrado no pagamento não muda.
+                </div>
+              )}
+
               {!editingBill && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Essa conta é... *</label>
@@ -1333,7 +1340,7 @@ export function Payments() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Valor (R$) *</label>
-                  <input className="input" type="number" step="0.01" min="0" value={billForm.value} onChange={e => setBillForm({ ...billForm, value: e.target.value })} placeholder="0.00" />
+                  <input className="input" type="number" step="0.01" min="0" value={billForm.value} onChange={e => setBillForm({ ...billForm, value: e.target.value })} placeholder="0.00" disabled={!!editingBill && ['pago', 'parcial'].includes(editingBill.status)} />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Vencimento *</label>
