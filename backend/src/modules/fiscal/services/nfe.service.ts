@@ -347,10 +347,7 @@ export class NfeService {
     const chNFe = invoice.accessKey;
 
     try {
-      const now = new Date();
-      const brDate = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const dhEvento = `${brDate.getUTCFullYear()}-${pad(brDate.getUTCMonth()+1)}-${pad(brDate.getUTCDate())}T${pad(brDate.getUTCHours())}:${pad(brDate.getUTCMinutes())}:${pad(brDate.getUTCSeconds())}-03:00`;
+      const dhEvento = this.eventDate();
       const nSeqEvento = '1';
       const eventId = 'ID110111' + chNFe + '01';
 
@@ -473,7 +470,19 @@ export class NfeService {
   }
 
   private eventDate(): string {
-    const date = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    return this.brasiliaDateTime();
+  }
+
+  /**
+   * Data/hora atual em Brasília (-03:00) para dhEmi/dhSaiEnt/dhEvento.
+   * Recuamos uma pequena margem porque a SEFAZ rejeita documentos e eventos
+   * com data posterior ao recebimento (ex.: 703, 578) quando o relógio do
+   * servidor está adiantado. A margem é curta (padrão 60s) porque a NFC-e
+   * também é rejeitada se dhEmi estiver atrasada demais (704, ~5 minutos).
+   */
+  private brasiliaDateTime(): string {
+    const marginSeconds = Math.max(0, Number(process.env.NFE_DHEMI_MARGIN_SECONDS ?? 60) || 0);
+    const date = new Date(Date.now() - marginSeconds * 1000 - 3 * 60 * 60 * 1000);
     const pad = (value: number) => String(value).padStart(2, '0');
     return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}-03:00`;
   }
@@ -507,11 +516,16 @@ export class NfeService {
   private buildNfeXml(config: FiscalConfig, invoice: Invoice, saleData: any, accessKey: string, modelo: string): string {
     const cnpj = (config.cnpj || '').replace(/\D/g, '').padStart(14, '0');
     const recipientDoc = (invoice.recipientCnpj || '').replace(/\D/g, '');
-    const now = new Date();
-    // Converter para horário de Brasília (UTC-3)
-    const brDate = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const dhEmi = `${brDate.getUTCFullYear()}-${pad(brDate.getUTCMonth()+1)}-${pad(brDate.getUTCDate())}T${pad(brDate.getUTCHours())}:${pad(brDate.getUTCMinutes())}:${pad(brDate.getUTCSeconds())}-03:00`;
+    // Horário de Brasília (UTC-3) com margem contra relógio adiantado.
+    // O AAMM da chave de acesso precisa bater com dhEmi.
+    const keyAamm = String(accessKey || '').slice(2, 6);
+    let dhEmi = this.brasiliaDateTime();
+    if (/^\d{4}$/.test(keyAamm) && dhEmi.slice(2, 4) + dhEmi.slice(5, 7) !== keyAamm) {
+      // Virada de mês entre a geração da chave e o XML: usa o último segundo do mês da chave.
+      const y = 2000 + Number(keyAamm.slice(0, 2)); const m = Number(keyAamm.slice(2, 4));
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      dhEmi = `${y}-${keyAamm.slice(2, 4)}-${String(lastDay).padStart(2, '0')}T23:59:59-03:00`;
+    }
     const tpAmb = config.environment;
     const tpNF = saleData?.tpNF || '1'; // 0=entrada, 1=saida
     const natOp = saleData?.natOp || (tpNF === '0' ? 'COMPRA' : 'VENDA');
@@ -804,8 +818,8 @@ export class NfeService {
   }
 
   private generateAccessKey(config: FiscalConfig, number: number, series: number, modelo: string): string {
-    const now = new Date();
-    const aamm = String(now.getFullYear()).slice(2) + String(now.getMonth() + 1).padStart(2, '0');
+    const emission = this.brasiliaDateTime();
+    const aamm = emission.slice(2, 4) + emission.slice(5, 7);
     const cnpj = (config.cnpj || '').replace(/\D/g, '').padStart(14, '0');
     const mod = modelo.padStart(2, '0');
     const serie = String(series).padStart(3, '0');
