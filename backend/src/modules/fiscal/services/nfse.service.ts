@@ -533,15 +533,23 @@ export class NfseService {
   private buildDpsXml(config: FiscalConfig, invoice: Invoice, serviceData: any, dpsId: string, nacional = false, withFinNFSe = nacional): string {
     const cnpj = (config.cnpj || '').replace(/\D/g, '').padStart(14, '0');
     const recipientDoc = (invoice.recipientCnpj || '').replace(/\D/g, '');
-    const now = new Date();
+    // O Emissor Nacional recusa (E0008) DPS com dhEmi posterior ao momento em que ele processa a
+    // nota. Basta o relógio do servidor estar alguns segundos adiantado em relação ao da Receita para
+    // isso acontecer, então a emissão é datada com uma margem para trás (NFSE_DHEMI_MARGIN_SECONDS,
+    // padrão 180 s). Datar um pouco antes é aceito; depois, nunca.
+    const marginSeconds = Math.max(0, Number(process.env.NFSE_DHEMI_MARGIN_SECONDS ?? 180) || 0);
+    const now = new Date(Date.now() - marginSeconds * 1000);
     // Converter para horário de Brasília (UTC-3)
     const brDate = new Date(now.getTime() - 3 * 60 * 60 * 1000);
     const pad = (n: number) => String(n).padStart(2, '0');
     const dhEmi = `${brDate.getUTCFullYear()}-${pad(brDate.getUTCMonth()+1)}-${pad(brDate.getUTCDate())}T${pad(brDate.getUTCHours())}:${pad(brDate.getUTCMinutes())}:${pad(brDate.getUTCSeconds())}-03:00`;
     const requestedCompetence = String(serviceData?.competencia || serviceData?.competence || '').slice(0, 10);
-    const dCompet = /^\d{4}-\d{2}-\d{2}$/.test(requestedCompetence)
+    const emissionDay = dhEmi.slice(0, 10);
+    // A competência não pode ser posterior à emissão: logo após a meia-noite a margem acima ainda
+    // data a DPS no dia anterior, e uma competência "hoje" ficaria depois dela.
+    const dCompet = /^\d{4}-\d{2}-\d{2}$/.test(requestedCompetence) && requestedCompetence <= emissionDay
       ? requestedCompetence
-      : `${brDate.getUTCFullYear()}-${pad(brDate.getUTCMonth()+1)}-${pad(brDate.getUTCDate())}`;
+      : emissionDay;
     const valor = Number(invoice.totalValue).toFixed(2);
     const taxDetails = invoice.taxDetails || {};
     const iss = taxDetails.iss || {};
