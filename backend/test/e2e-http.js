@@ -144,11 +144,37 @@ const call = async (method, path, token, body, headers = {}) => {
     assert.equal(b.description, 'Conta A corrigida'); assert.equal(b.category, 'aluguel'); assert.equal(b.document_number, 'NF-9');
     assert.equal(b.status, 'pago'); assert.equal(Number(b.paid_value), 250); assert.equal(Number(b.value), 250);
   });
-  await check('conta paga: alterar o valor e recusado (400) e nada muda', async () => {
-    const r = await call('PATCH', '/bills/' + bill, tokenA, { description: 'outra', value: 300 });
-    assert.equal(r.status, 400, JSON.stringify(r.json));
-    const b = await one('SELECT description, value FROM bills WHERE id=$1', [bill]);
-    assert.equal(b.description, 'Conta A corrigida'); assert.equal(Number(b.value), 250);
+  await check('conta paga: alterar o valor estorna a baixa antiga e lanca uma nova com o valor certo', async () => {
+    const r = await call('PATCH', '/bills/' + bill, tokenA, { description: 'Conta A corrigida', value: 300 });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const b = await one('SELECT value, paid_value, status FROM bills WHERE id=$1', [bill]);
+    assert.equal(Number(b.value), 300); assert.equal(Number(b.paid_value), 300); assert.equal(b.status, 'pago');
+    const pays = (await db.query('SELECT value FROM bill_payments WHERE bill_id=$1', [bill])).rows;
+    assert.deepEqual(pays.map((p) => Number(p.value)), [300]);
+    const movs = (await db.query("SELECT type, value, tenant_id, is_forecast FROM financial_movements WHERE bill_id=$1 ORDER BY created_at", [bill])).rows;
+    assert.deepEqual(movs.map((m) => [m.type, Number(m.value)]), [['despesa', 250], ['estorno', 250], ['despesa', 300]]);
+    assert.ok(movs.every((m) => m.tenant_id === A && m.is_forecast === false));
+    // Mudar de novo funciona (estorna a baixa de 300).
+    assert.equal((await call('PATCH', '/bills/' + bill, tokenA, { value: 280 })).status, 200);
+    const again = (await db.query("SELECT type, value FROM financial_movements WHERE bill_id=$1 ORDER BY created_at", [bill])).rows;
+    const net = again.reduce((s, m) => s + (m.type === 'estorno' ? -1 : 1) * Number(m.value), 0);
+    assert.equal(net, 280);
+  });
+  await check('conta parcial: valor muda sem mexer no caixa, nao fica abaixo do pago e vira paga ao igualar', async () => {
+    const pb = (await one("INSERT INTO bills (tenant_id, supplier_id, description, value, due_date, status) VALUES ($1,$2,'Parcial',200,$3,'pendente') RETURNING id", [A, supplier, day])).id;
+    assert.equal((await call('PATCH', '/bills/' + pb + '/pay', tokenA, { paymentMethod: 'pix', paidValue: 100 })).status, 200);
+    assert.equal((await call('PATCH', '/bills/' + pb, tokenA, { value: 150 })).status, 200);
+    assert.equal((await one('SELECT status FROM bills WHERE id=$1', [pb])).status, 'parcial');
+    assert.equal((await call('PATCH', '/bills/' + pb, tokenA, { value: 50 })).status, 400);
+    assert.equal((await call('PATCH', '/bills/' + pb, tokenA, { value: 100 })).status, 200);
+    const b = await one('SELECT value, status FROM bills WHERE id=$1', [pb]);
+    assert.equal(Number(b.value), 100); assert.equal(b.status, 'pago');
+    assert.equal((await db.query('SELECT 1 FROM financial_movements WHERE bill_id=$1 AND is_forecast=false', [pb])).rows.length, 1);
+  });
+  await check('conta marcada como paga sem registro de pagamento: troca de valor e recusada', async () => {
+    const legacy = (await one("INSERT INTO bills (tenant_id, supplier_id, description, value, paid_value, due_date, status) VALUES ($1,$2,'Legado',90,90,$3,'pago') RETURNING id", [A, supplier, day])).id;
+    assert.equal((await call('PATCH', '/bills/' + legacy, tokenA, { value: 95 })).status, 400);
+    assert.equal(Number((await one('SELECT value FROM bills WHERE id=$1', [legacy])).value), 90);
   });
 
   console.log('Baixa com multa e juros (venda e contrato)');
@@ -206,7 +232,8 @@ const call = async (method, path, token, body, headers = {}) => {
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.equal(Number(r.json.totals.receitaBruta), 2260);
     assert.equal(Number(r.json.months[0].despesasFixas), 300);
-    assert.equal(Number(r.json.months[0].contasPagas), 250);
+    // Conta de 250 corrigida para 280 (estorno + nova baixa) + 100 pagos da conta parcial do teste acima.
+    assert.equal(Number(r.json.months[0].contasPagas), 380);
   });
   await check('DRE do B usa so os numeros do B (receita 7777)', async () => {
     const y = new Date().getFullYear();

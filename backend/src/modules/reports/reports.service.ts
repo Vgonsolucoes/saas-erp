@@ -130,8 +130,13 @@ export class ReportsService {
           COALESCE(SUM(e.value) FILTER (WHERE e.category IN ('impostos', 'imposto') AND o.type = 'despesa'), 0) AS impostos,
           COALESCE(SUM(e.value) FILTER (WHERE e.category IN ('depreciacao', 'amortizacao') AND o.type = 'despesa'), 0) AS depreciacao,
           COALESCE(SUM(e.value) FILTER (WHERE COALESCE(e.reference_type, '') <> 'account_receivable_cancellation'
-            AND COALESCE(o.type, 'despesa') = 'despesa'
-            AND e.category NOT IN ('impostos', 'imposto', 'depreciacao', 'amortizacao', 'compra_mercadoria')), 0) AS despesas
+            AND COALESCE(o.type, 'despesa') = 'despesa' AND e.bill_id IS NULL
+            AND e.category NOT IN ('impostos', 'imposto', 'depreciacao', 'amortizacao', 'compra_mercadoria')), 0) AS despesas,
+          -- Estorno de baixa de conta (reversão ou correção de valor) reduz "contas pagas", de onde a
+          -- despesa original saiu; antes era descontado de "despesas fixas".
+          COALESCE(SUM(e.value) FILTER (WHERE COALESCE(e.reference_type, '') <> 'account_receivable_cancellation'
+            AND COALESCE(o.type, 'despesa') = 'despesa' AND e.bill_id IS NOT NULL
+            AND e.category NOT IN ('impostos', 'imposto', 'depreciacao', 'amortizacao', 'compra_mercadoria')), 0) AS contas
         FROM financial_movements e
         LEFT JOIN financial_movements o ON o.id = e.reference_id AND e.reference_type IN ('financial_movement_reversal', 'bill_payment_reversal', 'multa_juros_adjustment')
         WHERE e.type = 'estorno' AND e.date >= $1 AND e.date <= $2 AND e.is_forecast = false${tenantSql('e')}
@@ -186,7 +191,7 @@ export class ReportsService {
         WHERE b.type = 'pagar' AND b.paid_value > 0 AND b.paid_at >= $1 AND b.paid_at < $2 AND b.archived_at IS NULL${tenantSql('b')}
           AND NOT EXISTS (SELECT 1 FROM financial_movements fm WHERE fm.bill_id = b.id)
       `, [startDate + 'T00:00:00', nextMonthStart]);
-      const contasPagas = Number(despesasResult[0]?.contas || 0) + Number(billsResult[0]?.total || 0);
+      const contasPagas = Number(despesasResult[0]?.contas || 0) + Number(billsResult[0]?.total || 0) - Number(estornos[0]?.contas || 0);
 
       const totalDespesas = despesasFixas + comissoes + contasPagas;
 

@@ -67,7 +67,7 @@ export class BillsController {
 
   @Patch(':id')
   @Roles(UserRole.ADMIN, UserRole.FINANCEIRO)
-  updateBill(@Param('id') id: string, @Body() dto: any) { return this.service.updateBill(id, dto); }
+  updateBill(@Param('id') id: string, @Body() dto: any, @Request() req: any) { return this.service.updateBill(id, dto, req.user?.id); }
 
   @Patch(':id/pay')
   @Roles(UserRole.ADMIN, UserRole.FINANCEIRO)

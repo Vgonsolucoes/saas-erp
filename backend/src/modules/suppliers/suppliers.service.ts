@@ -134,27 +134,86 @@ export class SuppliersService {
     return b;
   }
 
-  async updateBill(id: string, dto: any): Promise<Bill> {
+  async updateBill(id: string, dto: any, userId?: string): Promise<Bill> {
     return this.dataSource.transaction(async manager => {
       const repo = manager.getRepository(Bill);
       const bill = await repo.findOne({where:{id},lock:{mode:'pessimistic_write'}});
       if (!bill) throw new NotFoundException('Conta não encontrada');
       if ('supplierId' in dto && !dto.supplierId) dto.supplierId = null;
       if ('customerId' in dto && !dto.customerId) dto.customerId = null;
-      // Conta já paga (ou com baixa parcial) pode ter os dados cadastrais corrigidos, mas não o que
-      // define o pagamento: o lançamento de caixa gerado na baixa é imutável no banco, e mudar o valor
-      // aqui deixaria conta e caixa divergentes. Para corrigir o valor, use "Reverter pagamento".
-      if (['pago', 'parcial'].includes(bill.status)) {
-        if ('value' in dto && Math.abs(Number(dto.value) - Number(bill.value)) > 0.004) {
-          throw new BadRequestException('O valor de uma conta já paga não pode ser alterado. Use "Reverter pagamento" e pague de novo com o valor certo.');
-        }
+      // Conta com pagamento registrado: o que define o pagamento (status, valor pago, data) só muda
+      // pelas rotas de baixa/reversão, nunca pelo corpo livre desta rota.
+      const hasPayment = ['pago', 'parcial'].includes(bill.status);
+      const newValue = 'value' in dto ? Math.round(Number(dto.value) * 100) / 100 : Number(bill.value);
+      const valueChanged = Math.abs(newValue - Number(bill.value)) > 0.004;
+      if (hasPayment) {
         for (const key of ['value', 'paidValue', 'paidAt', 'status', 'type', 'installments', 'installmentNumber', 'tenantId', 'purchaseId']) delete dto[key];
       }
       Object.assign(bill, dto);
+      if (hasPayment && valueChanged) {
+        if (bill.type === 'receber') throw new BadRequestException('O valor de uma conta a receber já recebida não pode ser alterado. Use "Reverter pagamento" e receba de novo com o valor certo.');
+        if (!Number.isFinite(newValue) || newValue <= 0) throw new BadRequestException('Valor inválido');
+        await this.changePaidBillValue(manager, bill, newValue, userId);
+      }
       const saved = await repo.save(bill);
       await this.syncPurchaseForecast(manager, saved);
+      if (hasPayment && valueChanged) await this.refreshPurchaseFinancialStatus(manager, saved);
       return saved;
     });
+  }
+
+  // Troca o valor de um débito que já tem pagamento. O lançamento de caixa de uma baixa é imutável no
+  // banco, então a correção é feita como no fluxo manual ("Reverter pagamento" e pagar de novo):
+  //  - conta paga: estorna todas as baixas e registra uma única baixa nova com o valor novo;
+  //  - conta parcial: só muda o valor da conta (o que já foi pago continua igual) e recalcula o status.
+  // Estorno e nova baixa entram com a data de hoje, como a reversão manual: assim a correção também
+  // funciona quando o mês do pagamento original já foi fechado.
+  private async changePaidBillValue(manager: EntityManager, bill: Bill, newValue: number, userId?: string) {
+    const oldValue = Number(bill.value);
+    const paidValue = Math.round(Number(bill.paidValue || 0) * 100) / 100;
+    if (bill.status === 'parcial') {
+      if (newValue + 0.004 < paidValue) throw new BadRequestException(`O novo valor não pode ser menor que o já pago (${paidValue.toFixed(2)}). Reverta o pagamento antes.`);
+      bill.value = newValue;
+      bill.status = paidValue + 0.004 >= newValue ? 'pago' : 'parcial';
+      return;
+    }
+
+    const today = todayInBrasilia();
+    const payments = await manager.query(`SELECT id, value, payment_method, paid_at FROM bill_payments WHERE bill_id=$1 ORDER BY paid_at, id`, [bill.id]);
+    // Sem registro de baixa não há o que estornar: lançar a nova baixa duplicaria a despesa no caixa.
+    if (!payments.length) throw new BadRequestException('Esta conta está como paga, mas não tem registro de pagamento para corrigir. Ajuste o caixa manualmente.');
+    for (const payment of payments) {
+      const movement = await manager.query(
+        `SELECT id, category, payment_method FROM financial_movements WHERE reference_type='bill_payment' AND reference_id=$1 LIMIT 1`, [payment.id]);
+      if (movement[0]) {
+        await insertWithTenant(manager, `INSERT INTO financial_movements (type, category, description, value, date, bill_id, reference_id, reference_type, payment_method, is_forecast, created_by)
+           VALUES ('estorno', $1, $2, $3, $4, $5, $6, 'bill_payment_reversal', $7, false, $8) RETURNING id`,
+          [movement[0].category || 'outros', `Correção de valor: ${bill.description || 'Conta'} (de ${oldValue.toFixed(2)} para ${newValue.toFixed(2)})`,
+            Number(payment.value), today, bill.id, movement[0].id, movement[0].payment_method || null, userId || null]);
+      }
+      await manager.query(`DELETE FROM bill_payments WHERE id=$1`, [payment.id]);
+    }
+
+    const paymentMethod = bill.paymentMethod || payments[payments.length - 1]?.payment_method || null;
+    const inserted = await manager.query(
+      'INSERT INTO bill_payments (bill_id,value,payment_method,paid_at) VALUES ($1,$2,$3,$4) RETURNING id',
+      [bill.id, newValue, paymentMethod, bill.paidAt || new Date()]);
+    await insertWithTenant(manager, `INSERT INTO financial_movements (type, category, description, value, date, bill_id, reference_id, reference_type, payment_method, is_forecast, idempotency_key, created_by)
+       VALUES ('despesa', $1, $2, $3, $4, $5, $6, 'bill_payment', $7, false, $8, $9) RETURNING id`,
+      [bill.category || 'outros', `Pgto: ${bill.description || 'Conta a pagar'}${bill.installments > 1 ? ` (${bill.installmentNumber}/${bill.installments})` : ''} - valor corrigido`,
+        newValue, today, bill.id, inserted[0].id, paymentMethod, `bill-payment-${inserted[0].id}-${Date.now()}`, userId || null]);
+
+    bill.value = newValue;
+    bill.paidValue = newValue;
+    bill.status = 'pago';
+  }
+
+  private async refreshPurchaseFinancialStatus(manager: EntityManager, bill: Bill) {
+    if (!bill.purchaseId) return;
+    const allBills = await manager.query('SELECT status FROM bills WHERE purchase_id = $1 AND archived_at IS NULL', [bill.purchaseId]);
+    const allPaid = allBills.every((b: any) => b.status === 'pago');
+    const somePaid = allBills.some((b: any) => ['pago', 'parcial'].includes(b.status));
+    await manager.query('UPDATE purchases SET financial_status = $1 WHERE id = $2', [allPaid ? 'paid' : somePaid ? 'partially_paid' : 'generated', bill.purchaseId]);
   }
 
   private async syncPurchaseForecast(manager: EntityManager, bill: Bill) {

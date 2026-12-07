@@ -1292,8 +1292,10 @@ export function Payments() {
 
               {editingBill && ['pago', 'parcial'].includes(editingBill.status) && (
                 <div className="p-3 bg-amber-50 text-amber-800 rounded-lg text-sm">
-                  Esta conta já tem pagamento registrado. O valor não pode ser alterado aqui: para corrigi-lo, use "Reverter pagamento" e pague de novo.
-                  As demais alterações valem para a conta; o lançamento de caixa já registrado no pagamento não muda.
+                  {editingBill.status === 'pago'
+                    ? 'Esta conta já está paga. Se você alterar o valor, o pagamento anterior será estornado no caixa e um novo pagamento será lançado com o valor corrigido (ambos com a data de hoje).'
+                    : 'Esta conta tem pagamento parcial. O valor pode ser alterado, mas não pode ficar menor que o já pago; o que já foi pago no caixa não muda.'}
+                  {' '}Descrição e categoria alteradas valem para a conta; lançamentos de caixa já registrados mantêm os dados antigos.
                 </div>
               )}
 
@@ -1340,7 +1342,7 @@ export function Payments() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Valor (R$) *</label>
-                  <input className="input" type="number" step="0.01" min="0" value={billForm.value} onChange={e => setBillForm({ ...billForm, value: e.target.value })} placeholder="0.00" disabled={!!editingBill && ['pago', 'parcial'].includes(editingBill.status)} />
+                  <input className="input" type="number" step="0.01" min="0" value={billForm.value} onChange={e => setBillForm({ ...billForm, value: e.target.value })} placeholder="0.00" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Vencimento *</label>
