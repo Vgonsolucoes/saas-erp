@@ -4,7 +4,7 @@ Agente de impressão de OS em A4. Requer Windows PowerShell 5.1 e driver de impr
 
 ## Instalador executável
 
-Abra **VGON-Print-Agent-Setup.exe** no servidor Windows, confirme a elevação, informe endereço do ERP e código de ativação, selecione a impressora e clique em Instalar agente. O modo simulado é marcado por padrão. O executável inclui os scripts de instalação e agente. O IP padrão da Samsung M4070FR é 192.168.25.204. Se o agente já estiver instalado, o botão Atualizar impressora mantém o pareamento e ajusta a fila Windows para o IP informado. O instalador usa o driver da impressora selecionada e cria uma fila TCP/IP dedicada quando necessário. Ele ainda não possui assinatura digital.
+Abra **VGON-Print-Agent-Setup.exe** no servidor Windows, confirme a elevação, informe endereço do ERP e código de ativação, selecione a impressora e clique em Instalar agente. O instalador para produção inicia com impressão física selecionada. Para simular, marque a opção correspondente. O executável inclui os scripts de instalação e agente. O IP padrão da Samsung M4070FR é 192.168.25.204. Se o agente já estiver instalado, o botão Atualizar impressora e modo mantém o pareamento, ajusta a fila Windows e permite desativar a simulação. O instalador usa o driver da impressora selecionada e cria uma fila TCP/IP dedicada quando necessário. Ele ainda não possui assinatura digital.
 
 Para gerar novamente o executável, utilize Build-Installer.ps1 em Windows com .NET Framework 4.x.
 

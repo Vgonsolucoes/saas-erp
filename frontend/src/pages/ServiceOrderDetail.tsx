@@ -8,6 +8,7 @@ import { ArrowLeft, Printer, Download, Trash2, Upload, X, CheckCircle2, Ban, Sav
 import { api } from '../services/api'
 import { Button, PageHeader, useFeedback } from '../components/ui'
 import { useAuth } from '../contexts/AuthContext'
+import { prepareServiceOrderPhoto } from '../utils/serviceOrderPhotos'
 import { getErrorMessage } from '../services/errors'
 import { ServiceOrderStatusSelect } from '../components/ServiceOrderStatusSelect'
 
@@ -227,10 +228,13 @@ export function ServiceOrderDetail() {
     if (!order || !fileList?.length) return
     setUploadingType(type)
     try {
-      const formData = new FormData()
-      Array.from(fileList).forEach(file => formData.append('files', file))
-      formData.append('type', type)
-      await api.post(`/service-orders/${order.id}/attachments`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+      const files = Array.from(fileList)
+      for (const file of files) {
+        const formData = new FormData()
+        formData.append('files', type === 'documento' ? file : await prepareServiceOrderPhoto(file))
+        formData.append('type', type)
+        await api.post('/service-orders/' + order.id + '/attachments', formData, { timeout: 120000 })
+      }
       notify('Anexo(s) enviado(s)', 'success')
       load()
     } catch (e: any) {

@@ -26,9 +26,11 @@ export default function PrintAgents(){
       <p className="text-sm text-gray-500">Instale o VGON Print Agent no servidor Windows com o driver da Samsung M4070FR. Use o nome da impressora como aparece no Windows.</p>
     </section>
     <section className="card space-y-3"><h2 className="font-semibold">Agentes cadastrados</h2>
+      {agents.some(a=>a.active&&a.automatic&&a.simulation)&&<div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">O agente padrão está em simulação. As ordens serão registradas sem impressão física. No servidor Windows, execute o instalador atualizado, desmarque a opção de simulação e clique em Atualizar impressora e modo.</div>}
+      {!agents.some(a=>a.active&&a.automatic)&&<p role="alert" className="text-sm text-amber-600">Nenhum agente padrão ativo. Defina o agente do escritório como padrão para receber as impressões.</p>}
       {!agents.length&&<p className="text-sm">Nenhum agente cadastrado. As novas OS permanecerão na fila até um agente padrão se conectar.</p>}
       {agents.map(agent=><article className="flex flex-wrap items-center justify-between gap-3 border-b py-3" key={agent.id}>
-        <div><p className="font-medium">{agent.name} {agent.automatic&&'· Padrão'}</p><p className="text-sm">{agent.active?(agent.online?'🟢 Online':'⚪ Offline'):'Desativado'} · {agent.printer||'Sem impressora'} {agent.simulation&&'· Simulação'}</p></div>
+        <div><p className="font-medium">{agent.name} {agent.automatic&&'· Padrão'}</p><p className="text-sm">{agent.active?(agent.online?'🟢 Online':'⚪ Offline'):'Desativado'} · {agent.printer||'Sem impressora'} {agent.simulation&&'· Simulação (sem impressão física)'}</p></div>
         {agent.active&&<div className="flex flex-wrap gap-2">{!agent.automatic&&<Button size="sm" variant="secondary" onClick={async()=>{await api.post('/print-agents/'+agent.id+'/default');await refresh()}}>Definir padrão</Button>}<Button variant="secondary" size="sm" onClick={async()=>{if(await confirm({title:'Desativar agente',message:'O agente perderá acesso à fila de impressão.',confirmLabel:'Desativar'})){await api.post('/print-agents/'+agent.id+'/disable');await refresh()}}}>Desativar</Button></div>}
       </article>)}
     </section>

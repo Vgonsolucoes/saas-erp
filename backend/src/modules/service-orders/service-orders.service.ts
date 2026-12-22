@@ -344,8 +344,12 @@ export class ServiceOrdersService {
   // === Anexos (fotos e documentos) ===
 
   async addAttachments(id: string, files: any[], type: string, userId?: string) {
-    await this.findOne(id);
-    if (!ATTACHMENT_TYPES.includes(type)) throw new BadRequestException('Tipo de anexo inválido');
+    const cleanup = async () => { await Promise.all(files.map(file => unlink(file.path).catch(() => {}))); };
+    let order: ServiceOrder;
+    try {
+      order=await this.findOne(id);
+      if (!ATTACHMENT_TYPES.includes(type)) throw new BadRequestException('Tipo de anexo inválido');
+    } catch (error) { await cleanup(); throw error; }
 
     // Fotos tiradas direto da câmera do celular (o input usa capture="environment") costumam
     // vir em HEIC/HEIF no iPhone, ou outros formatos que o PDFKit não sabe decodificar
@@ -354,10 +358,10 @@ export class ServiceOrdersService {
     // tanto o PDF quanto qualquer visualização ficam num formato universalmente suportado.
     const stripExt = (name: string) => { const ext = extname(name); return ext ? name.slice(0, -ext.length) : name; };
     for (const file of files) {
-      if (!(file.mimetype || '').startsWith('image/') || file.mimetype === 'image/jpeg') continue;
-      const jpegPath = stripExt(file.path) + '.jpg';
+      if (!(file.mimetype || '').startsWith('image/') && !/\.(heic|heif|jpe?g|png|webp)$/i.test(file.originalname)) continue;
+      const jpegPath = file.path + '.normalized.jpg';
       try {
-        await sharp(file.path).rotate().jpeg({ quality: 85 }).toFile(jpegPath);
+        await sharp(file.path).rotate().resize({width:1920,height:1920,fit:'inside',withoutEnlargement:true}).jpeg({ quality: 85 }).toFile(jpegPath);
         await unlink(file.path).catch(() => {});
         file.path = jpegPath;
         file.mimetype = 'image/jpeg';
@@ -367,21 +371,25 @@ export class ServiceOrdersService {
       }
     }
 
-    const attachments = await Promise.all(
-      files.map((file) =>
-        this.attachmentsRepository.save(
-          this.attachmentsRepository.create({
-            serviceOrderId: id,
-            type,
-            filename: file.originalname,
-            mimeType: file.mimetype,
-            storagePath: file.path,
-            uploadedBy: userId,
-          }),
-        ),
-      ),
-    );
-    await this.addEvent(id, 'attachment_added', undefined, `${files.length} anexo(s) adicionado(s) (${type})`, userId);
+    let attachments: ServiceOrderAttachment[];
+    try {
+      attachments = await this.attachmentsRepository.save(files.map(file =>
+        this.attachmentsRepository.create({
+          tenantId: order.tenantId,
+          serviceOrderId: id,
+          type,
+          filename: String(file.originalname).slice(0,255),
+          mimeType: String(file.mimetype || 'application/octet-stream').slice(0,120),
+          storagePath: file.path,
+          uploadedBy: userId,
+        })
+      ));
+    } catch (error: any) {
+      await cleanup();
+      this.logger.error('Falha ao registrar anexos da OS '+id+': '+error.message);
+      throw new BadRequestException('Não foi possível anexar a imagem. Tente novamente ou escolha a foto na galeria.');
+    }
+    await this.addEvent(id, 'attachment_added', undefined, files.length+' anexo(s) adicionado(s) ('+type+')', userId).catch(error => this.logger.warn('Falha ao registrar evento de anexo: '+error.message));
     return attachments;
   }
 

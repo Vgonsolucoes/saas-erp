@@ -9,6 +9,8 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Web.Script.Serialization;
+using System.Collections.Generic;
 
 namespace Vgon.PrintAgent
 {
@@ -19,7 +21,7 @@ namespace Vgon.PrintAgent
         private readonly ComboBox printer = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown };
         private readonly TextBox printerIp = new TextBox { Text = "192.168.25.204", Dock = DockStyle.Fill };
         private readonly bool configured = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "VGON-Print-Agent", "config.json"));
-        private readonly CheckBox simulation = new CheckBox { Text = "Modo de simulação (gera prévia, sem impressão física)", Checked = true, AutoSize = true };
+        private readonly CheckBox simulation = new CheckBox { Text = "Modo de simulação (gera prévia, sem impressão física)", Checked = false, AutoSize = true };
         private readonly Label status = new Label { AutoSize = true, MaximumSize = new Size(500, 0), Text = "Gere o código em Manutenção > Impressoras e agentes." };
         private readonly Button install = new Button { Text = "Instalar agente", AutoSize = true, Height = 38, Padding = new Padding(12, 5, 12, 5) };
 
@@ -49,14 +51,22 @@ namespace Vgon.PrintAgent
             {
                 server.Enabled = false;
                 code.Enabled = false;
-                simulation.Enabled = false;
-                install.Text = "Atualizar impressora";
-                status.Text = "Agente instalado. Altere a impressora sem novo pareamento.";
+                try
+                {
+                    var config = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "VGON-Print-Agent", "config.json")));
+                    server.Text = Convert.ToString(config["server"]);
+                    printer.Text = Convert.ToString(config["printer"]);
+                    simulation.Checked = Convert.ToBoolean(config["simulation"]);
+                }
+                catch { status.Text = "Não foi possível ler todas as configurações existentes."; }
+                install.Text = "Atualizar impressora e modo";
+                status.Text = "Agente instalado. Desmarque a simulação para impressão física.";
             }
             root.Controls.Add(status);
             root.Controls.Add(install);
             Controls.Add(root);
             AcceptButton = install;
+            server.TextChanged += (sender, args) => { if (!configured) { Uri address; simulation.Checked = Uri.TryCreate(server.Text, UriKind.Absolute, out address) && address.IsLoopback; } };
             install.Click += InstallClicked;
         }
 
@@ -133,7 +143,7 @@ namespace Vgon.PrintAgent
                 {
                     FileName = ps,
                     WorkingDirectory = directory,
-                    Arguments = reconfigure ? "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command \"try { & './Configurar-Impressora.ps1' -Printer $env:VGON_SETUP_PRINTER -PrinterIp $env:VGON_SETUP_IP; exit 0 } catch { Write-Error $_; exit 1 }\"" : "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command \"try { & './Instalar.ps1' -Server $env:VGON_SETUP_SERVER -Code $env:VGON_SETUP_CODE -Printer $env:VGON_SETUP_PRINTER -PrinterIp $env:VGON_SETUP_IP -Simulate:($env:VGON_SETUP_SIMULATE -eq 'true'); exit 0 } catch { Write-Error $_; exit 1 }\"",
+                    Arguments = reconfigure ? "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command \"try { & './Configurar-Impressora.ps1' -Printer $env:VGON_SETUP_PRINTER -PrinterIp $env:VGON_SETUP_IP -Simulation:($env:VGON_SETUP_SIMULATE -eq 'true'); exit 0 } catch { Write-Error $_; exit 1 }\"" : "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command \"try { & './Instalar.ps1' -Server $env:VGON_SETUP_SERVER -Code $env:VGON_SETUP_CODE -Printer $env:VGON_SETUP_PRINTER -PrinterIp $env:VGON_SETUP_IP -Simulate:($env:VGON_SETUP_SIMULATE -eq 'true'); exit 0 } catch { Write-Error $_; exit 1 }\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,

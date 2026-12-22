@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Camera, ImagePlus } from 'lucide-react'
 import { api } from '../services/api'
 import { Button, PageHeader, useFeedback } from '../components/ui'
+import { prepareServiceOrderPhoto } from '../utils/serviceOrderPhotos'
 import { getErrorMessage } from '../services/errors'
 
 interface Customer { id: string; name: string; cpfCnpj?: string; phone?: string; email?: string; address?: string; city?: string; uf?: string }
@@ -25,7 +26,6 @@ export function ServiceOrderForm() {
   const [customerReport, setCustomerReport] = useState('')
   const [diagnosis, setDiagnosis] = useState('')
   const [observations, setObservations] = useState('')
-  const [beforePhotos, setBeforePhotos] = useState<FileList | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
   const [authorized, setAuthorized] = useState(false)
   const [urgent, setUrgent] = useState(false)
@@ -36,8 +36,9 @@ export function ServiceOrderForm() {
   function photos(type: string, label: string) {
     const files = extra[type] || []
     function append(selected: FileList | null) {
-      if (!selected?.length) return
-      setExtra(previous => ({ ...previous, [type]: [...(previous[type] || []), ...Array.from(selected)] }))
+      const captured = Array.from(selected || [])
+      if (!captured.length) return
+      setExtra(previous => ({ ...previous, [type]: [...(previous[type] || []), ...captured] }))
     }
     return <div className="space-y-2">
       <p className="text-sm font-medium">{label}</p>
@@ -73,9 +74,9 @@ export function ServiceOrderForm() {
     if (hasDamage && !damage.trim()) { setError('Descreva a avaria'); return }
     if (!serviceType.trim()) { setError('Informe o tipo de serviço'); return }
     if (!customerReport.trim()) { setError('Registre o relato do cliente'); return }
-    if (!beforePhotos?.length) { setError('Anexe ao menos uma foto do estado inicial (antes) do equipamento/local'); return }
-    const groups = Object.entries({ ...extra, foto_antes: Array.from(beforePhotos) })
-    if (groups.some(([,files]) => files.length > 10 || files.some(f => f.size > 20*1024*1024))) {
+    if (!extra.foto_antes?.length) { setError('Anexe ao menos uma foto do estado inicial (antes) do equipamento/local'); return }
+    const groups = Object.entries(extra)
+    if (groups.some(([,files]) => files.length > 10)) {
       setError('Limite de 10 fotos por categoria e 20 MB por foto'); return
     }
     setError('')
@@ -91,12 +92,16 @@ export function ServiceOrderForm() {
       const failures: string[] = []
       for (const [type, files] of groups) {
         if (!files.length) continue
-        const data = new FormData()
-        files.forEach(file => data.append('files',file))
-        data.append('type', type)
-        try {
-          await api.post('/service-orders/' + res.data.id + '/attachments', data, { headers: { 'Content-Type': 'multipart/form-data' } })
-        } catch { failures.push(...files.map(f => f.name)) }
+        for (const file of files) {
+          try {
+            const prepared=await prepareServiceOrderPhoto(file)
+            if(prepared.size > 20*1024*1024) { failures.push(file.name + ': imagem acima de 20 MB'); continue }
+            const data = new FormData()
+            data.append('files', prepared)
+            data.append('type', type)
+            await api.post('/service-orders/' + res.data.id + '/attachments', data, { timeout: 120000 })
+          } catch (uploadError) { failures.push(file.name + ': ' + getErrorMessage(uploadError, 'Falha no envio')) }
+        }
       }
       if (failures.length) notify('OS criada. Reenvie os anexos pela OS: ' + failures.join(', '), 'error')
       else {
@@ -240,10 +245,7 @@ export function ServiceOrderForm() {
       <div className="card space-y-3">
         <h2 className="font-semibold text-gray-900 dark:text-white">Foto do antes *</h2>
         <p className="text-xs text-gray-500">Obrigatório: registre o estado inicial do equipamento/local antes de iniciar o serviço.</p>
-        <input type="file" multiple accept="image/*" className="input" onChange={e => setBeforePhotos(e.target.files)} />
-        {beforePhotos && beforePhotos.length > 0 && (
-          <p className="text-xs text-gray-500">{beforePhotos.length} arquivo(s) selecionado(s)</p>
-        )}
+        {photos('foto_antes', 'Fotos do estado inicial')}
       </div>
 
       <div className="flex justify-end gap-3">

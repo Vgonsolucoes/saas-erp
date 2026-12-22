@@ -1,9 +1,12 @@
 ﻿param(
     [string]$Printer='SAMSUNGM4070',
     [string]$PrinterIp='192.168.25.204',
+    [Nullable[bool]]$Simulation,
     [switch]$QueueOnly
 )
 $ErrorActionPreference='Stop'
+$configPath=Join-Path $env:ProgramData 'VGON-Print-Agent\config.json'
+if(!$QueueOnly -and !(Test-Path -LiteralPath $configPath)){throw 'Agente ainda não instalado. Use o instalador.'}
 if(!$PrinterIp){throw 'Informe o endereço IPv4 da impressora.'}
 $address=$null
 if(![Net.IPAddress]::TryParse($PrinterIp,[ref]$address) -or $address.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork){throw 'Endereço IPv4 inválido.'}
@@ -24,10 +27,10 @@ if($existing){
   if(!$installed){Add-Printer -Name $queue -DriverName $selected.DriverName -PortName $portName}
 }
 if($QueueOnly){return $queue}
-$configPath=Join-Path $env:ProgramData 'VGON-Print-Agent\config.json'
-if(!(Test-Path -LiteralPath $configPath)){throw 'Agente ainda não instalado. Use o instalador.'}
 $config=Get-Content -LiteralPath $configPath -Raw|ConvertFrom-Json
 $config.printer=$queue
+if($PSBoundParameters.ContainsKey('Simulation')){$config.simulation=[bool]$Simulation}
+
 $config|ConvertTo-Json|Set-Content -LiteralPath $configPath -Encoding UTF8
 if(Get-ScheduledTask -TaskName 'VGON Print Agent' -ErrorAction SilentlyContinue){
     Stop-ScheduledTask -TaskName 'VGON Print Agent'

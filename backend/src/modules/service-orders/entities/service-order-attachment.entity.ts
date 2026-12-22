@@ -1,7 +1,8 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Check, Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { ServiceOrder } from './service-order.entity';
 
 @Entity('service_order_attachments')
+@Check('CHK_service_order_attachment_type', "type IN ('foto_antes','foto_depois','foto_avaria','foto_acessorios','foto_etiqueta','documento','geral')")
 export class ServiceOrderAttachment {
   @PrimaryGeneratedColumn('uuid')
   id: string;
