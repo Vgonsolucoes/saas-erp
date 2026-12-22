@@ -1,3 +1,4 @@
+import { PrintAgentService } from './print-agent.service';
 import { ServiceOrderNotificationsService } from './service-order-notifications.service';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -28,6 +29,7 @@ export class ServiceOrdersService {
     @InjectRepository(ServiceOrderEvent) private eventsRepository: Repository<ServiceOrderEvent>,
     @InjectRepository(User) private usersRepository: Repository<User>,
     private whatsappService: WhatsappService,
+    private printAgent: PrintAgentService,
     private notifications: ServiceOrderNotificationsService,
     private tenantContext: TenantContextService,
     private tenantsService: TenantsService,
@@ -215,6 +217,7 @@ export class ServiceOrdersService {
     });
     const saved = await this.ordersRepository.save(order);
     await this.addEvent(saved.id, 'created', statusKey, 'Ordem de serviço criada', userId);
+    await this.printAgent.enqueue(saved.id,saved.tenantId,'automatic',userId).catch(e=>this.logger.warn('Falha ao preparar impressão da OS '+saved.id));
     const full = await this.findOne(saved.id);
     return full;
   }

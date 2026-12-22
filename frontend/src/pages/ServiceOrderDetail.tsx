@@ -275,6 +275,10 @@ export function ServiceOrderDetail() {
         description={order.customer?.name}
         leading={<Button variant="ghost" size="icon" onClick={() => navigate('/service-orders')} aria-label="Voltar"><ArrowLeft className="h-5 w-5" aria-hidden="true" /></Button>}
         actions={<>
+          <Button variant="secondary" onClick={async()=>{
+            if(!await confirm({title:'Reimprimir identificação',message:'Enviar uma nova folha A4 ao agente de impressão?',confirmLabel:'Enviar'}))return;
+            try{await api.post('/print-agents/orders/'+order.id+'/reprint');notify('Impressão adicionada à fila','success')}catch(e){notify(getErrorMessage(e,'Falha ao enfileirar impressão'),'error')}
+          }}>Reimprimir etiqueta</Button>
           <Button variant="secondary" onClick={() => openPdf(false)}><Printer className="h-4 w-4" aria-hidden="true" />Imprimir</Button>
           <Button variant="secondary" onClick={() => openPdf(true)}><Download className="h-4 w-4" aria-hidden="true" />Baixar PDF</Button>
           {isAdmin && <Button variant="danger" onClick={deleteOrder}><Trash2 className="h-4 w-4" aria-hidden="true" />Excluir</Button>}

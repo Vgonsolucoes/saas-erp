@@ -1,3 +1,5 @@
+import { PrintAgentController } from './print-agent.controller';
+import { PrintAgentService } from './print-agent.service';
 import { ServiceOrderNotificationsService } from './service-order-notifications.service';
 import { ServiceOrderQuoteService } from './service-order-quote.service';
 import { ServiceOrderTrackingController } from './service-order-tracking.controller';
@@ -17,8 +19,8 @@ import { User } from '../users/entities/user.entity';
 
 @Module({
   imports: [TypeOrmModule.forFeature([ServiceOrder, ServiceOrderStatus, ServiceOrderAttachment, ServiceOrderEvent, FiscalConfig, User]), WhatsappModule, PlatformModule],
-  providers: [ServiceOrderNotificationsService, ServiceOrderQuoteService, ServiceOrdersService, ServiceOrderPdfService],
-  controllers: [ServiceOrdersController, ServiceOrderTrackingController],
+  providers: [PrintAgentService, ServiceOrderNotificationsService, ServiceOrderQuoteService, ServiceOrdersService, ServiceOrderPdfService],
+  controllers: [PrintAgentController, ServiceOrdersController, ServiceOrderTrackingController],
   exports: [ServiceOrdersService],
 })
 export class ServiceOrdersModule {}

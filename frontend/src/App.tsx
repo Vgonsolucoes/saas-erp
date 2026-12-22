@@ -45,6 +45,7 @@ const InterAdvanced = lazy(() => import('./pages/InterAdvanced').then(module => 
 const PurchasesAdvanced = lazy(() => import('./pages/PurchasesAdvanced').then(module => ({ default: module.PurchasesAdvanced })))
 const Operations = lazy(() => import('./pages/Operations').then(module => ({ default: module.Operations })))
 const Crm = lazy(() => import('./pages/Crm').then(module => ({ default: module.Crm })))
+const PrintAgents = lazy(() => import('./pages/PrintAgents'))
 const Laboratory = lazy(() => import('./pages/Laboratory'))
 const PublicTracking = lazy(() => import('./pages/PublicTracking'))
 const ServiceOrders = lazy(() => import('./pages/ServiceOrders').then(module => ({ default: module.ServiceOrders })))
@@ -117,6 +118,7 @@ function App() {
               <Route path="/commissions" element={<Commissions />} />
               <Route path="/stock" element={<Stock />} />
               <Route path="/routes" element={<RoutesPage />} />
+              <Route path="/impressoras" element={<PrintAgents />} />
               <Route path="/laboratorio" element={<Laboratory />} />
               <Route path="/service-orders" element={<ServiceOrders />} />
               <Route path="/service-orders/new" element={<ServiceOrderForm />} />
