@@ -4,7 +4,7 @@ import { ServiceOrderQuote, type Quote } from '../components/ServiceOrderQuote'
 import { ServiceOrderTracking } from '../components/ServiceOrderTracking'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Printer, Download, Trash2, Upload, X, CheckCircle2, Ban, Save } from 'lucide-react'
+import { ArrowLeft, Printer, Download, Trash2, Upload, X, CheckCircle2, Ban, Save, Camera } from 'lucide-react'
 import { api } from '../services/api'
 import { Button, PageHeader, useFeedback } from '../components/ui'
 import { useAuth } from '../contexts/AuthContext'
@@ -443,7 +443,11 @@ export function ServiceOrderDetail() {
               <Button variant="secondary" size="sm" loading={uploadingType === type} onClick={() => fileInputs[type as keyof typeof fileInputs].current?.click()}>
                 <Upload className="h-4 w-4" aria-hidden="true" />Enviar
               </Button>
-              <input ref={fileInputs[type as keyof typeof fileInputs]} type="file" multiple hidden accept={type === 'documento' ? undefined : 'image/*'} capture={type === 'documento' ? undefined : 'environment'} onChange={e => { uploadFiles(type, e.target.files); e.target.value = '' }} />
+              {type !== 'documento' && <label className="btn btn-secondary flex cursor-pointer items-center gap-2 text-sm focus-within:ring-2">
+                <Camera className="h-4 w-4" /> Tirar foto
+                <input type="file" accept="image/*" capture="environment" aria-label={'Tirar foto - ' + type} className="sr-only" onChange={e => { uploadFiles(type, e.target.files); e.target.value = '' }} />
+              </label>}
+              <input ref={fileInputs[type as keyof typeof fileInputs]} type="file" multiple hidden accept={type === 'documento' ? undefined : 'image/*'} onChange={e => { uploadFiles(type, e.target.files); e.target.value = '' }} />
             </div>
             {items.length === 0 ? (
               <p className="rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs text-gray-400 dark:border-gray-700">Nenhum arquivo enviado</p>

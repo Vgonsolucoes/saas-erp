@@ -2,17 +2,22 @@
 param([Parameter(Mandatory=$true)][string]$Server,
       [Parameter(Mandatory=$true)][string]$Code,
       [string]$Printer='SAMSUNGM4070',
+      [string]$PrinterIp='192.168.25.204',
       [switch]$Simulate)
 $ErrorActionPreference='Stop'
 $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if(!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Execute como administrador.'}
 $dir=Join-Path $env:ProgramData 'VGON-Print-Agent'
 $taskName='VGON Print Agent'
-if(Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue){throw 'O agente já está instalado. Desative e remova a tarefa antes de parear novamente.'}
+$existingTask=Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+if($existingTask){throw 'O agente já está instalado. Utilize Configurar-Impressora.ps1 para alterar a impressora sem novo pareamento.'}
 New-Item -ItemType Directory -Force -Path $dir|Out-Null
 # Restrinja a credencial do agente e as prévias a administradores e SYSTEM.
 & icacls.exe $dir '/inheritance:r' '/grant:r' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
 if($LASTEXITCODE){throw 'Falha ao proteger a pasta do agente.'}
+if($PrinterIp){
+    $Printer=& (Join-Path $PSScriptRoot 'Configurar-Impressora.ps1') -Printer $Printer -PrinterIp $PrinterIp -QueueOnly
+}
 $scriptPath=Join-Path $dir 'VGON-Print-Agent.ps1'
 $configPath=Join-Path $dir 'config.json'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'VGON-Print-Agent.ps1') -Destination $scriptPath

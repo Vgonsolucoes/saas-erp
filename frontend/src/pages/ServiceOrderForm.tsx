@@ -1,7 +1,7 @@
 import { EquipmentLabelReader } from '../components/EquipmentLabelReader'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Camera, ImagePlus } from 'lucide-react'
 import { api } from '../services/api'
 import { Button, PageHeader, useFeedback } from '../components/ui'
 import { getErrorMessage } from '../services/errors'
@@ -35,15 +35,24 @@ export function ServiceOrderForm() {
   const [extra, setExtra] = useState<Record<string, File[]>>({})
   function photos(type: string, label: string) {
     const files = extra[type] || []
+    function append(selected: FileList | null) {
+      if (!selected?.length) return
+      setExtra(previous => ({ ...previous, [type]: [...(previous[type] || []), ...Array.from(selected)] }))
+    }
     return <div className="space-y-2">
-      <label className="block text-sm font-medium">{label}
-        <input type="file" accept="image/*" multiple className="input mt-1" onChange={e => {
-          setExtra({ ...extra, [type]: [...files, ...Array.from(e.target.files || [])] })
-          e.target.value = ''
-        }} />
-      </label>
+      <p className="text-sm font-medium">{label}</p>
+      <div className="flex flex-wrap gap-2">
+        <label className="btn btn-primary flex cursor-pointer items-center gap-2 focus-within:ring-2">
+          <Camera size={16} /> Tirar foto
+          <input type="file" accept="image/*" capture="environment" aria-label={'Tirar foto - ' + label} className="sr-only" onChange={e => { append(e.target.files); e.target.value = '' }} />
+        </label>
+        <label className="btn flex cursor-pointer items-center gap-2 border focus-within:ring-2">
+          <ImagePlus size={16} /> Escolher imagens
+          <input type="file" accept="image/*" multiple aria-label={'Escolher imagens - ' + label} className="sr-only" onChange={e => { append(e.target.files); e.target.value = '' }} />
+        </label>
+      </div>
       {files.map((file,i) => <button key={i} type="button" className="mr-2 rounded bg-slate-100 px-2 py-1 text-xs text-slate-800"
-        onClick={() => setExtra({ ...extra, [type]: files.filter((_,j) => j !== i) })}>{file.name} ×</button>)}
+        onClick={() => setExtra(previous => ({ ...previous, [type]: (previous[type] || []).filter((_,j) => j !== i) }))}>{file.name} ×</button>)}
     </div>
   }
   const [saving, setSaving] = useState(false)
