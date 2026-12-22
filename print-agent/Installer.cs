@@ -12,11 +12,11 @@ namespace Vgon.PrintAgent
 {
     internal sealed class InstallerForm : Form
     {
-        private readonly TextBox server = new TextBox { Text = "https://erp.vgon.com.br", Dock = DockStyle.Fill };
+        private readonly TextBox server = new TextBox { Text = "http://127.0.0.1:5001", Dock = DockStyle.Fill };
         private readonly TextBox code = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Fill, MaxLength = 64 };
         private readonly ComboBox printer = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown };
         private readonly CheckBox simulation = new CheckBox { Text = "Modo de simulação (gera prévia, sem impressão física)", Checked = true, AutoSize = true };
-        private readonly Label status = new Label { AutoSize = true, MaximumSize = new Size(500, 0), Text = "Obtenha o código em Manutenção > Impressoras e agentes." };
+        private readonly Label status = new Label { AutoSize = true, MaximumSize = new Size(500, 0), Text = "Para teste neste PC, mantenha localhost. Gere o código no mesmo ERP." };
         private readonly Button install = new Button { Text = "Instalar agente", AutoSize = true, Height = 38, Padding = new Padding(12, 5, 12, 5) };
 
         public InstallerForm()
@@ -127,7 +127,14 @@ namespace Vgon.PrintAgent
                     var stderr = process.StandardError.ReadToEndAsync();
                     process.WaitForExit();
                     if (process.ExitCode != 0)
-                        throw new InvalidOperationException("Falha na instalação. " + stderr.Result.Replace(code, "[código protegido]"));
+                        {
+                        string detail = stderr.Result.Replace(code, "[código protegido]");
+                        if (detail.Contains("Cannot POST /api/print-agents/pair") || detail.Contains("statusCode\":404"))
+                            throw new InvalidOperationException("O ERP informado ainda não possui o Agente de Impressão publicado. Para testar neste computador, use http://127.0.0.1:5001 e gere o código nesse mesmo ambiente.");
+                        if (detail.Contains("statusCode\":401") || detail.Contains("Código inválido ou expirado"))
+                            throw new InvalidOperationException("Código inválido, vencido ou já utilizado. Gere um novo código no ERP informado.");
+                        throw new InvalidOperationException("Falha na instalação. " + detail);
+                    }
                     return stdout.Result.Replace(code, "[código protegido]");
                 }
             }
