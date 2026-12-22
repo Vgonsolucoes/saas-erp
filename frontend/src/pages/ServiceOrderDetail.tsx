@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Printer, Download, Trash2, Upload, X, CheckCircle2, Ban, Save } from 'lucide-react'
 import { api } from '../services/api'
 import { Button, PageHeader, useFeedback } from '../components/ui'
 import { useAuth } from '../contexts/AuthContext'
 import { getErrorMessage } from '../services/errors'
+import { ServiceOrderStatusSelect } from '../components/ServiceOrderStatusSelect'
 
 interface Status { id: string; key: string; label: string; color: string; sortOrder: number; isFinal: boolean; active: boolean }
 interface Technician { id: string; name: string; active?: boolean }
@@ -71,12 +72,13 @@ export function ServiceOrderDetail() {
     customerReport: '', diagnosis: '', observations: '',
   })
   const [savingInfo, setSavingInfo] = useState(false)
-  const [changingStatus, setChangingStatus] = useState(false)
 
   const [uploadingType, setUploadingType] = useState<string | null>(null)
   const fileInputs = { foto_antes: useRef<HTMLInputElement>(null), documento: useRef<HTMLInputElement>(null) }
 
-  const [concludeOpen, setConcludeOpen] = useState(false)
+  // A lista de OS manda para cá com ?concluir=1 quando o status escolhido é "Concluída".
+  const [searchParams] = useSearchParams()
+  const [concludeOpen, setConcludeOpen] = useState(searchParams.get('concluir') === '1')
   const [conclusionDescription, setConclusionDescription] = useState('')
   const [partsCost, setPartsCost] = useState('0')
   const [laborCost, setLaborCost] = useState('0')
@@ -133,8 +135,6 @@ export function ServiceOrderDetail() {
 
   const currentStatus = statuses.find(s => s.key === order.statusKey)
   const isClosed = Boolean(currentStatus?.isFinal)
-  // O status atual entra mesmo se estiver inativo, senão o seletor exibiria outro no lugar dele.
-  const openStatusOptions = statuses.filter(s => !s.isFinal && (s.active || s.key === order.statusKey))
 
   async function saveInfo() {
     if (!order) return
@@ -160,21 +160,6 @@ export function ServiceOrderDetail() {
       notify(getErrorMessage(e, 'Erro ao salvar alterações'), 'error')
     } finally {
       setSavingInfo(false)
-    }
-  }
-
-  async function changeStatus(statusKey: string) {
-    if (!order || statusKey === order.statusKey) return
-    setChangingStatus(true)
-    try {
-      const res = await api.patch(`/service-orders/${order.id}`, { statusKey })
-      setOrder(res.data)
-      notify('Status atualizado', 'success')
-      load()
-    } catch (e: any) {
-      notify(getErrorMessage(e, 'Erro ao atualizar status'), 'error')
-    } finally {
-      setChangingStatus(false)
     }
   }
 
@@ -293,15 +278,16 @@ export function ServiceOrderDetail() {
               {currentStatus?.label || order.statusKey}
             </span>
           </div>
-          {!isClosed && (
-            <div className="flex flex-wrap items-center gap-2">
-              <select className="input w-auto" value={order.statusKey} disabled={changingStatus} onChange={e => changeStatus(e.target.value)}>
-                {openStatusOptions.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-              </select>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label htmlFor="order-status" className="mb-1 block text-xs font-semibold uppercase text-gray-400">{isClosed ? 'Reabrir / alterar status' : 'Alterar status'}</label>
+              <ServiceOrderStatusSelect id="order-status" className="w-auto" order={order} statuses={statuses} onConclude={() => setConcludeOpen(true)} onChanged={load} />
+            </div>
+            {!isClosed && <>
               <Button variant="secondary" onClick={cancelOrder}><Ban className="h-4 w-4" aria-hidden="true" />Cancelar OS</Button>
               <Button onClick={() => setConcludeOpen(true)}><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Concluir OS</Button>
-            </div>
-          )}
+            </>}
+          </div>
         </div>
       </div>
 

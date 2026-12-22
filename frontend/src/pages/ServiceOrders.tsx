@@ -4,6 +4,7 @@ import { Plus, Search, Settings, Wrench, User as UserIcon, Calendar } from 'luci
 import { api } from '../services/api'
 import { Button, Modal, PageHeader, useFeedback } from '../components/ui'
 import { useAuth } from '../contexts/AuthContext'
+import { ServiceOrderStatusSelect } from '../components/ServiceOrderStatusSelect'
 
 interface Status { id: string; key: string; label: string; color: string; sortOrder: number; isFinal: boolean; active: boolean }
 interface Technician { id: string; name: string; active?: boolean }
@@ -59,7 +60,7 @@ export function ServiceOrders() {
       if (search) params.search = search
       const [o, s, t] = await Promise.all([
         api.get('/service-orders', { params }),
-        api.get('/service-orders/statuses'),
+        api.get('/service-orders/statuses', { params: { all: true } }),
         api.get('/service-orders/technicians'),
       ])
       setOrders(o.data)
@@ -135,7 +136,7 @@ export function ServiceOrders() {
         </div>
         <select className="input w-auto" aria-label="Filtrar por status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
           <option value="">Todos os status</option>
-          {sortedStatuses.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+          {sortedStatuses.filter(s => s.active || s.key === statusFilter).map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
         </select>
         <select className="input w-auto" aria-label="Filtrar por atendente" value={technicianFilter} onChange={e => setTechnicianFilter(e.target.value)}>
           <option value="">Todos os atendentes</option>
@@ -150,23 +151,36 @@ export function ServiceOrders() {
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {orders.map(order => (
-            <button
-              key={order.id}
-              onClick={() => navigate(`/service-orders/${order.id}`)}
-              className="card flex flex-col gap-2 p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-xs font-semibold text-gray-400">OS #{String(order.number).padStart(5, '0')}</span>
-                <StatusBadge statusKey={order.statusKey} statuses={statuses} />
+            <div key={order.id} className="card flex flex-col p-0 transition hover:-translate-y-0.5 hover:shadow-md">
+              <button
+                type="button"
+                onClick={() => navigate(`/service-orders/${order.id}`)}
+                className="flex flex-1 flex-col gap-2 p-4 text-left"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-semibold text-gray-400">OS #{String(order.number).padStart(5, '0')}</span>
+                  <StatusBadge statusKey={order.statusKey} statuses={statuses} />
+                </div>
+                <p className="font-semibold text-gray-900 dark:text-white">{order.customer?.name || 'Cliente não informado'}</p>
+                <p className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300"><Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{order.serviceType}</p>
+                <p className="line-clamp-2 text-xs text-gray-500">{order.customerReport}</p>
+                <div className="mt-1 flex items-center justify-between text-xs text-gray-400">
+                  <span className="flex items-center gap-1"><UserIcon className="h-3.5 w-3.5" aria-hidden="true" />{order.technician?.name || 'Sem atendente'}</span>
+                  <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" aria-hidden="true" />{new Date(order.openedAt).toLocaleDateString('pt-BR')}</span>
+                </div>
+              </button>
+              <div className="flex items-center gap-2 border-t border-gray-100 px-4 py-3 dark:border-gray-700">
+                <label htmlFor={`status-${order.id}`} className="shrink-0 text-xs font-medium text-gray-500">Alterar status</label>
+                <ServiceOrderStatusSelect
+                  id={`status-${order.id}`}
+                  className="min-w-0 flex-1"
+                  order={order}
+                  statuses={statuses}
+                  onConclude={() => navigate(`/service-orders/${order.id}?concluir=1`)}
+                  onChanged={load}
+                />
               </div>
-              <p className="font-semibold text-gray-900 dark:text-white">{order.customer?.name || 'Cliente não informado'}</p>
-              <p className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300"><Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{order.serviceType}</p>
-              <p className="line-clamp-2 text-xs text-gray-500">{order.customerReport}</p>
-              <div className="mt-1 flex items-center justify-between text-xs text-gray-400">
-                <span className="flex items-center gap-1"><UserIcon className="h-3.5 w-3.5" aria-hidden="true" />{order.technician?.name || 'Sem atendente'}</span>
-                <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" aria-hidden="true" />{new Date(order.openedAt).toLocaleDateString('pt-BR')}</span>
-              </div>
-            </button>
+            </div>
           ))}
         </div>
       )}

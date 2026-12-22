@@ -90,8 +90,9 @@ export class ServiceOrdersService {
   }
 
   async createStatus(dto: any) {
-    if (!dto.key || !dto.label) throw new BadRequestException('Informe a chave e o nome do status');
-    const key = String(dto.key).trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
+    if (!String(dto.label || '').trim()) throw new BadRequestException('Informe o nome do status');
+    // A tela só pede o nome; a chave sai dele, sem acentos ("Aguardando peça" -> "aguardando_peca").
+    const key = String(dto.key || dto.label).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
     if (!key) throw new BadRequestException('Chave do status inválida');
     const existing = await this.statusesRepository.findOne({ where: { key } });
     if (existing) throw new BadRequestException('Já existe um status com essa chave');
