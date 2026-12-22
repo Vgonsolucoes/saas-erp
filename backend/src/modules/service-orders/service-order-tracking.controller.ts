@@ -1,9 +1,9 @@
+import { ServiceOrderNotificationsService } from './service-order-notifications.service';
 import { ServiceOrderQuoteService } from './service-order-quote.service';
 import { Controller, Get, Param, Post, Body, Request, UseGuards, Header, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
-import * as bwip from 'bwip-js';
 import { ServiceOrder } from './entities/service-order.entity';
 import { ServiceOrderEvent } from './entities/service-order-event.entity';
 import { ServiceOrderStatus } from './entities/service-order-status.entity';
@@ -15,8 +15,7 @@ import { RequireModule } from '../platform/decorators/require-module.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantContextService } from '../../common/tenant/tenant-context.service';
 
-export const trackingBase = () => (process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production' ? 'https://erp.vgon.com.br' : 'http://127.0.0.1:5001')).replace(/\/$/, '');
-export const trackingQr = (url: string) => bwip.toBuffer({ bcid:'qrcode', text:url, scale:4, paddingwidth:4, paddingheight:4 });
+import { trackingBase, trackingQr } from './tracking-links';
 @Controller('service-order-tracking')
 export class ServiceOrderTrackingController {
   constructor(
@@ -24,6 +23,7 @@ export class ServiceOrderTrackingController {
     @InjectRepository(ServiceOrderEvent) private events: Repository<ServiceOrderEvent>,
     @InjectRepository(ServiceOrderStatus) private statuses: Repository<ServiceOrderStatus>,
     private quotes: ServiceOrderQuoteService,
+    private notifications: ServiceOrderNotificationsService,
     private context: TenantContextService,
   ) {}
   @Get('public/:token')
@@ -48,8 +48,13 @@ export class ServiceOrderTrackingController {
   }
   @Post('public/:token/decision')
   @Header('Cache-Control','no-store')
-  decision(@Param('token') token:string,@Body() body:any) {
-    return this.quotes.decide(token,Number(body.version),body.decision);
+  async decision(@Param('token') token:string,@Body() body:any) {
+    const result=await this.quotes.decide(token,Number(body.version),body.decision);
+    if(result.status==='approved'){
+      const order=await this.orders.createQueryBuilder('o').where('o.tracking_token=:token',{token}).getOne();
+      if(order)await this.notifications.enqueue(order.id,order.tenantId,'aprovacao',result.version).catch(()=>{});
+    }
+    return result;
   }
   @Post(':id/quote')
   @UseGuards(JwtAuthGuard, RolesGuard, PlanGuard)
@@ -57,7 +62,9 @@ export class ServiceOrderTrackingController {
   @Roles(UserRole.ADMIN, UserRole.FINANCEIRO, UserRole.TECNICO)
   async quote(@Param('id') id:string,@Request() req:any,@Body() body:any) {
     const order=await this.scoped(id);
-    return this.quotes.save(id,order.tenantId,req.user.id,body);
+    const quote=await this.quotes.save(id,order.tenantId,req.user.id,body);
+    await this.notifications.enqueue(id,order.tenantId,'orcamento',quote.version).catch(()=>{});
+    return quote;
   }
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard, PlanGuard)

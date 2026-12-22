@@ -90,7 +90,12 @@ export function ServiceOrderForm() {
         } catch { failures.push(...files.map(f => f.name)) }
       }
       if (failures.length) notify('OS criada. Reenvie os anexos pela OS: ' + failures.join(', '), 'error')
-      else notify('Ordem de serviço criada', 'success')
+      else {
+        try {
+          await api.post('/service-orders/'+res.data.id+'/notifications/entry')
+          notify('Ordem de serviço criada e comprovante preparado','success')
+        } catch { notify('OS criada. Prepare o comprovante na tela da OS.','error') }
+      }
       navigate(`/service-orders/${res.data.id}`)
     } catch (e: unknown) {
       setError(getErrorMessage(e, 'Erro ao criar ordem de serviço'))

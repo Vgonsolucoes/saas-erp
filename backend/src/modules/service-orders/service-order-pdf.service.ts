@@ -1,4 +1,4 @@
-import { trackingBase, trackingQr } from './service-order-tracking.controller';
+import { trackingBase, trackingQr } from './tracking-links';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -25,7 +25,7 @@ export class ServiceOrderPdfService {
     @InjectRepository(FiscalConfig) private configRepository: Repository<FiscalConfig>,
   ) {}
 
-  async generate(id: string): Promise<Buffer> {
+  async generate(id: string, stage?: string): Promise<Buffer> {
     const order = await this.ordersRepository.findOne({
       where: { id },
       relations: ['customer', 'technician', 'attachments'],
@@ -35,7 +35,7 @@ export class ServiceOrderPdfService {
     const statuses = await this.statusesRepository.find();
     const statusLabel = statuses.find((s) => s.key === order.statusKey)?.label || order.statusKey;
     const token = await this.ordersRepository.createQueryBuilder('o').select('o.trackingToken','token').where('o.id=:id AND o.tenantId=:tenantId',{id,tenantId:order.tenantId}).getRawOne();
-    return this.render(order, config, statusLabel, token?.token);
+    return this.render(order, config, statusLabel, token?.token, stage);
   }
 
   private logoBuffer(value?: string): Buffer | null {
@@ -45,7 +45,7 @@ export class ServiceOrderPdfService {
     try { return Buffer.from(match[1].replace(/\s/g, ''), 'base64'); } catch { return null; }
   }
 
-  private async render(order: ServiceOrder, config: FiscalConfig | null, statusLabel: string, trackingToken?: string): Promise<Buffer> {
+  private async render(order: ServiceOrder, config: FiscalConfig | null, statusLabel: string, trackingToken?: string, stage?: string): Promise<Buffer> {
     const doc = new PDFDocument({ size: 'A4', margin: MARGIN, bufferPages: true });
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(Buffer.from(c)));
@@ -111,7 +111,7 @@ export class ServiceOrderPdfService {
       }
       doc.x=MARGIN; doc.y=y+106;
     }
-    if (order.quote) {
+    if (order.quote && stage !== 'entrada') {
       const q=order.quote;
       sectionTitle('Orçamento · versão '+q.version);
       field('Diagnóstico',q.diagnosis);
@@ -135,6 +135,7 @@ export class ServiceOrderPdfService {
       twoColumns(['Equipamento', order.equipment], ['Marca/Modelo', [order.brand, order.model].filter(Boolean).join(' / ')]);
       if (order.serialNumber) field('Número de série', order.serialNumber);
       if (order.accessories) field('Acessórios entregues', order.accessories);
+      if (order.damage) field('Avarias', order.damage);
     }
 
     sectionTitle('Serviço');
@@ -144,7 +145,7 @@ export class ServiceOrderPdfService {
     doc.font('Helvetica-Bold').fontSize(9).fillColor('#6b7280').text('RELATO DO CLIENTE:');
     doc.font('Helvetica').fontSize(9.5).fillColor('#111827').text(order.customerReport || '-', { width: CONTENT_WIDTH });
 
-    if (order.diagnosis) {
+    if (order.diagnosis && stage !== 'entrada') {
       doc.moveDown(0.4);
       doc.font('Helvetica-Bold').fontSize(9).fillColor('#6b7280').text('DIAGNÓSTICO E SERVIÇO A SER PRESTADO:');
       doc.font('Helvetica').fontSize(9.5).fillColor('#111827').text(order.diagnosis, { width: CONTENT_WIDTH });
@@ -156,7 +157,7 @@ export class ServiceOrderPdfService {
       doc.font('Helvetica').fontSize(9.5).fillColor('#111827').text(order.observations, { width: CONTENT_WIDTH });
     }
 
-    if (order.conclusionDescription || order.completedAt) {
+    if (stage !== 'entrada' && (order.conclusionDescription || order.completedAt)) {
       sectionTitle('Conclusão');
       field('Concluído em', dateFmt(order.completedAt));
       doc.moveDown(0.2);
@@ -191,6 +192,17 @@ export class ServiceOrderPdfService {
       }
     }
 
+    for (const [type,label] of [['foto_etiqueta','Etiqueta'],['foto_avaria','Avarias'],['foto_acessorios','Acessórios']]) {
+      const group=photos.filter(a=>a.type===type);
+      if (!group.length) continue;
+      sectionTitle(label);
+      for(const photo of group) {
+        ensureSpace(138);
+        const y=doc.y;
+        await this.drawPhoto(doc,photo,label,order.id,MARGIN,y,CONTENT_WIDTH,130);
+        doc.x=MARGIN; doc.y=y+138;
+      }
+    }
     const documents = (order.attachments || []).filter((a) => !(a.mimeType || '').startsWith('image/'));
     if (documents.length) {
       sectionTitle('Documentos anexados');
@@ -220,7 +232,7 @@ export class ServiceOrderPdfService {
    * da normalização feita no upload - ver service-orders.service.ts addAttachments), tenta
    * converter para JPEG em memória via sharp como último recurso antes de desistir da foto.
    */
-  private async drawPhoto(doc: PDFKit.PDFDocument, photo: ServiceOrderAttachment, label: 'antes' | 'depois', orderId: string, x: number, y: number, width: number, height: number): Promise<void> {
+  private async drawPhoto(doc: PDFKit.PDFDocument, photo: ServiceOrderAttachment, label: string, orderId: string, x: number, y: number, width: number, height: number): Promise<void> {
     if (!existsSync(photo.storagePath)) {
       this.logger.warn(`Foto "${label}" ${photo.id} (OS ${orderId}) referenciada no banco, mas o arquivo não existe em disco: ${photo.storagePath}`);
       return;

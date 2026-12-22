@@ -1,3 +1,4 @@
+import { ServiceOrderNotifications } from '../components/ServiceOrderNotifications'
 import { ServiceOrderQuote, type Quote } from '../components/ServiceOrderQuote'
 import { ServiceOrderTracking } from '../components/ServiceOrderTracking'
 import { useEffect, useRef, useState } from 'react'
@@ -281,6 +282,7 @@ export function ServiceOrderDetail() {
       />
 
       <ServiceOrderTracking id={order.id} />
+      <ServiceOrderNotifications id={order.id} status={order.statusKey} quoteVersion={order.quote?.version} />
       <ServiceOrderQuote id={order.id} quote={order.quote} initialDiagnosis={order.diagnosis} closed={isClosed} onSaved={load} />
       {/* Status */}
       <div className="card space-y-3 p-4">

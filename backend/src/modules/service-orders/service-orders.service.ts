@@ -1,3 +1,4 @@
+import { ServiceOrderNotificationsService } from './service-order-notifications.service';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -10,7 +11,6 @@ import { ServiceOrderAttachment } from './entities/service-order-attachment.enti
 import { ServiceOrderEvent } from './entities/service-order-event.entity';
 import { User } from '../users/entities/user.entity';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
-import { ServiceOrderPdfService } from './service-order-pdf.service';
 import { TenantContextService } from '../../common/tenant/tenant-context.service';
 import { DEFAULT_ORDER_STATUSES } from './default-statuses';
 import { TenantsService } from '../platform/tenants.service';
@@ -28,7 +28,7 @@ export class ServiceOrdersService {
     @InjectRepository(ServiceOrderEvent) private eventsRepository: Repository<ServiceOrderEvent>,
     @InjectRepository(User) private usersRepository: Repository<User>,
     private whatsappService: WhatsappService,
-    private pdfService: ServiceOrderPdfService,
+    private notifications: ServiceOrderNotificationsService,
     private tenantContext: TenantContextService,
     private tenantsService: TenantsService,
   ) {}
@@ -39,36 +39,14 @@ export class ServiceOrdersService {
   // o erro (o próprio WhatsappService já loga em whatsapp_message_logs) e seguimos em frente.
   private async notifyCustomer(order: ServiceOrder, message: string): Promise<void> {
     try {
+      if (process.env.NODE_ENV !== 'production' || process.env.OS_WHATSAPP_SIMULATE === 'true') return;
       if (!(await this.whatsappService.shouldNotifyServiceOrders())) return;
-      if (order.authorized === false) return;
+      if (order.authorized !== true) return;
       const phone = order.whatsapp || order.customer?.phone;
       if (!phone) return;
       await this.whatsappService.sendText(phone, message, { relatedEntity: 'service_order', relatedId: order.id });
     } catch {
       // já logado pelo WhatsappService; não deve impedir a OS de prosseguir.
-    }
-  }
-
-  // Mesma notificação de texto, mas anexando o PDF da OS (com a galeria antes/depois) — usado só
-  // na conclusão, quando o registro fotográfico já está completo.
-  private async notifyCustomerWithPdf(order: ServiceOrder, message: string): Promise<void> {
-    try {
-      if (!(await this.whatsappService.shouldNotifyServiceOrders())) return;
-      if (order.authorized === false) return;
-      const phone = order.whatsapp || order.customer?.phone;
-      if (!phone) return;
-      await this.whatsappService.sendText(phone, message, { relatedEntity: 'service_order', relatedId: order.id });
-      const pdf = await this.pdfService.generate(order.id);
-      await this.whatsappService.sendMedia(
-        phone,
-        pdf,
-        'application/pdf',
-        `OS-${String(order.number).padStart(5, '0')}.pdf`,
-        '',
-        { relatedEntity: 'service_order', relatedId: order.id },
-      );
-    } catch {
-      // já logado pelo WhatsappService; não deve impedir a conclusão da OS.
     }
   }
 
@@ -238,10 +216,6 @@ export class ServiceOrdersService {
     const saved = await this.ordersRepository.save(order);
     await this.addEvent(saved.id, 'created', statusKey, 'Ordem de serviço criada', userId);
     const full = await this.findOne(saved.id);
-    void this.notifyCustomer(
-      full,
-      `Olá, ${full.customer?.name || ''}! Sua Ordem de Serviço *#${String(full.number).padStart(5, '0')}* foi aberta.\n\n*Serviço:* ${full.serviceType}\n*Relato:* ${full.customerReport}\n\nVocê receberá atualizações por aqui conforme o andamento.`,
-    );
     return full;
   }
 
@@ -338,11 +312,7 @@ export class ServiceOrdersService {
       totalCost: order.totalCost,
     });
     const full = await this.findOne(saved.id);
-    const totalCost = Number(full.totalCost || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    void this.notifyCustomerWithPdf(
-      full,
-      `Sua Ordem de Serviço *#${String(full.number).padStart(5, '0')}* foi concluída! ✅\n\n*O que foi feito:* ${full.conclusionDescription}\n*Valor total:* ${totalCost}\n\nSegue em anexo o PDF completo da OS, com as fotos de antes e depois.\n\nObrigado pela confiança!`,
-    );
+    await this.notifications.enqueue(full.id,full.tenantId,'conclusao').catch(e=>this.logger.warn('Falha ao preparar notificação de conclusão: '+e.message));
     return full;
   }
 

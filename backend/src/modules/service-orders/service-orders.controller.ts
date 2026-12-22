@@ -1,3 +1,5 @@
+import { ServiceOrderNotificationsService } from './service-order-notifications.service';
+import { TenantContextService } from '../../common/tenant/tenant-context.service';
 import {
   BadRequestException,
   Body,
@@ -38,6 +40,8 @@ if (!existsSync(uploadDir)) mkdirSync(uploadDir, { recursive: true });
 export class ServiceOrdersController {
   constructor(
     private readonly service: ServiceOrdersService,
+    private readonly notifications: ServiceOrderNotificationsService,
+    private readonly tenant: TenantContextService,
     private readonly pdfService: ServiceOrderPdfService,
   ) {}
 
@@ -166,6 +170,44 @@ export class ServiceOrdersController {
     return this.service.removeAttachment(id, attachmentId, req.user.id);
   }
 
+  @Post(':id/notifications/entry')
+  @Roles(...internalRoles)
+  entry(@Param('id') id:string) {
+    return this.notifications.enqueue(id,this.tenant.requireTenantId(),'entrada');
+  }
+  @Post(':id/notifications/quote')
+  @Roles(...internalRoles)
+  async quoteNotification(@Param('id') id:string) {
+    const order=await this.service.findOne(id);
+    if(!order.quote)throw new BadRequestException('Orçamento não encontrado');
+    return this.notifications.enqueue(id,this.tenant.requireTenantId(),'orcamento',order.quote.version);
+  }
+  @Post(':id/notifications/completion')
+  @Roles(...internalRoles)
+  completionNotification(@Param('id') id:string) {
+    return this.notifications.enqueue(id,this.tenant.requireTenantId(),'conclusao');
+  }
+  @Get(':id/notifications')
+  @Roles(...internalRoles)
+  notificationsList(@Param('id') id:string) {
+    return this.notifications.list(id,this.tenant.requireTenantId());
+  }
+  @Get(':id/notifications/:job/pdf')
+  @Roles(...internalRoles)
+  async notificationPdf(@Param('id') id:string,@Param('job') job:string,@Res() res:Response) {
+    const doc=await this.notifications.document(id,job,this.tenant.requireTenantId());
+    res.type('application/pdf').setHeader('Content-Disposition','inline; filename="'+doc.filename+'"');
+    res.send(doc.payload);
+  }
+  @Post(':id/notifications/:job/retry')
+  @Roles(...internalRoles)
+  async retry(@Param('id') id:string,@Param('job') job:string) {
+    const tenantId=this.tenant.requireTenantId();
+    const jobs=await this.notifications.list(id,tenantId);
+    if(!jobs.some((j:any)=>j.id===job))throw new BadRequestException('Notificação não encontrada');
+    await this.notifications.dispatch(job,tenantId);
+    return {ok:true};
+  }
   @Get(':id/pdf')
   @Roles(...internalRoles)
   async downloadPdf(@Param('id') id: string, @Query('download') download: string, @Res() res: Response) {
