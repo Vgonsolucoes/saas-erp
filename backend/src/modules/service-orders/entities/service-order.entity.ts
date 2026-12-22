@@ -24,6 +24,27 @@ export class ServiceOrder {
   @Column({ name: 'service_type', length: 120 })
   serviceType: string;
 
+  @Column({ name: 'whatsapp', type: 'varchar', nullable: true })
+  whatsapp: string;
+
+  @Column({ name: 'authorized', type: 'boolean', nullable: true })
+  authorized: boolean;
+
+  @Column({ name: 'damage', type: 'text', nullable: true })
+  damage: string;
+
+  @Column({ name: 'urgent', type: 'boolean', nullable: true })
+  urgent: boolean;
+
+  @Column({ name: 'deadline', type: 'timestamp', nullable: true })
+  deadline: Date;
+
+  @Column({ name: 'delivered_at', type: 'timestamp', nullable: true })
+  deliveredAt: Date;
+
+  @Column({ name: 'stage_at', type: 'timestamp', nullable: true })
+  stageAt: Date;
+
   // Informações do produto/equipamento atendido
   @Column({ type: 'varchar', length: 120, nullable: true })
   equipment: string;

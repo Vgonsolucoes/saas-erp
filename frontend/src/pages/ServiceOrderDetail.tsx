@@ -18,6 +18,12 @@ interface Customer {
 interface Order {
   id: string
   number: number
+  whatsapp?: string
+  authorized?: boolean
+  urgent?: boolean
+  deadline?: string
+  deliveredAt?: string
+  damage?: string
   customerId: string
   customer?: Customer
   technicianId: string | null
@@ -46,6 +52,9 @@ interface Order {
 // (ver renderAttachmentGrid mais abaixo), não na seção genérica de Anexos junto com o resto.
 const attachmentGroups: [string, string, string][] = [
   ['foto_antes', 'Fotos - Antes', 'Registre o estado inicial do equipamento/local.'],
+  ['foto_etiqueta', 'Etiqueta', 'Identificação do equipamento.'],
+  ['foto_avaria', 'Avarias', 'Danos observados na entrada.'],
+  ['foto_acessorios', 'Acessórios', 'Itens recebidos com o equipamento.'],
   ['documento', 'Documentos', 'Notas, laudos, comprovantes ou outros arquivos.'],
 ]
 
@@ -74,7 +83,7 @@ export function ServiceOrderDetail() {
   const [savingInfo, setSavingInfo] = useState(false)
 
   const [uploadingType, setUploadingType] = useState<string | null>(null)
-  const fileInputs = { foto_antes: useRef<HTMLInputElement>(null), documento: useRef<HTMLInputElement>(null) }
+  const fileInputs = { foto_avaria: useRef<HTMLInputElement>(null), foto_acessorios: useRef<HTMLInputElement>(null), foto_etiqueta: useRef<HTMLInputElement>(null), foto_antes: useRef<HTMLInputElement>(null), documento: useRef<HTMLInputElement>(null) }
 
   // A lista de OS manda para cá com ?concluir=1 quando o status escolhido é "Concluída".
   const [searchParams] = useSearchParams()
@@ -291,6 +300,20 @@ export function ServiceOrderDetail() {
         </div>
       </div>
 
+      <div className="card space-y-2 text-sm">
+        <h2 className="font-semibold">Laboratório {order.urgent && '· Prioridade alta'}</h2>
+        {order.deadline && <p>Prazo previsto · {new Date(order.deadline).toLocaleString('pt-BR')}</p>}
+        {order.whatsapp && <p>WhatsApp · {order.whatsapp} · {order.authorized ? 'Autorizado' : 'Sem autorização para envio'}</p>}
+        {order.damage && <p>Avarias · {order.damage}</p>}
+        {order.deliveredAt ? <p>Entregue em {new Date(order.deliveredAt).toLocaleString('pt-BR')}</p> :
+          order.statusKey === 'concluida' && <Button onClick={async () => {
+            if (!await confirm({title:'Registrar entrega',message:'Confirma que o equipamento e os acessórios foram entregues?',confirmLabel:'Confirmar entrega'})) return
+            try {
+              await api.patch('/service-orders/'+order.id, { deliver:true })
+              await load()
+            } catch { notify('Falha ao registrar entrega','error') }
+          }}>Registrar entrega</Button>}
+      </div>
       {/* Dados do cliente */}
       <div className="card space-y-3 p-4">
         <h2 className="font-semibold text-gray-900 dark:text-white">Cliente</h2>

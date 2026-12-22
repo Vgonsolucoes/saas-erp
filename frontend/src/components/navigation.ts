@@ -1,5 +1,5 @@
 import {
-  LucideIcon, LayoutDashboard, Package, Wrench, Users, ShoppingCart, DollarSign,
+  LucideIcon, Tv, LayoutDashboard, Package, Wrench, Users, ShoppingCart, DollarSign,
   UserCog, FileText, Navigation, ScrollText, Clock, Car, CreditCard, PiggyBank,
   ShoppingBag, Receipt, Star, Repeat, ClipboardList, Mail, ArrowDownUp, BarChart3,
   Landmark, Archive, Building2, ShieldCheck, Boxes, Settings, BookOpen, ClipboardCheck, MessageCircle,
@@ -58,6 +58,8 @@ export const navigationSections: NavSection[] = [
     { name: 'Assinaturas', href: '/assinaturas', icon: CreditCard, roles: office, module: 'relacionamento' },
   ]},
   { id: 'manutencao', title: 'Manutenção', icon: Wrench, expandable: true, items: [
+    { name: 'Dashboard do Laboratório', href: '/laboratorio', icon: LayoutDashboard, roles: all, module: 'service_orders' },
+    { name: 'Painel TV', href: '/laboratorio/tv', icon: Tv, roles: all, module: 'service_orders' },
     { name: 'Ordens de serviço', href: '/service-orders', icon: ClipboardCheck, roles: all, module: 'service_orders' },
   ]},
   { id: 'operacoes', title: 'Operações', icon: Navigation, expandable: true, items: [

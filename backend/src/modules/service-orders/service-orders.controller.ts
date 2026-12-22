@@ -82,6 +82,12 @@ export class ServiceOrdersController {
     return this.service.findAll({ status, customerId, technicianId, search });
   }
 
+  @Get('laboratory')
+  @Roles(...internalRoles)
+  laboratory(@Query('tv') tv?: string) {
+    return this.service.laboratory(tv === 'true');
+  }
+
   @Get(':id')
   @Roles(...internalRoles)
   findOne(@Param('id') id: string) {

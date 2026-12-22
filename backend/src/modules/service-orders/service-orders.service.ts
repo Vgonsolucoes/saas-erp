@@ -15,7 +15,7 @@ import { TenantContextService } from '../../common/tenant/tenant-context.service
 import { DEFAULT_ORDER_STATUSES } from './default-statuses';
 import { TenantsService } from '../platform/tenants.service';
 
-const ATTACHMENT_TYPES = ['foto_antes', 'foto_depois', 'documento', 'geral'];
+const ATTACHMENT_TYPES = ['foto_avaria', 'foto_acessorios', 'foto_etiqueta', 'foto_antes', 'foto_depois', 'documento', 'geral'];
 
 @Injectable()
 export class ServiceOrdersService {
@@ -40,7 +40,8 @@ export class ServiceOrdersService {
   private async notifyCustomer(order: ServiceOrder, message: string): Promise<void> {
     try {
       if (!(await this.whatsappService.shouldNotifyServiceOrders())) return;
-      const phone = order.customer?.phone;
+      if (order.authorized === false) return;
+      const phone = order.whatsapp || order.customer?.phone;
       if (!phone) return;
       await this.whatsappService.sendText(phone, message, { relatedEntity: 'service_order', relatedId: order.id });
     } catch {
@@ -53,7 +54,8 @@ export class ServiceOrdersService {
   private async notifyCustomerWithPdf(order: ServiceOrder, message: string): Promise<void> {
     try {
       if (!(await this.whatsappService.shouldNotifyServiceOrders())) return;
-      const phone = order.customer?.phone;
+      if (order.authorized === false) return;
+      const phone = order.whatsapp || order.customer?.phone;
       if (!phone) return;
       await this.whatsappService.sendText(phone, message, { relatedEntity: 'service_order', relatedId: order.id });
       const pdf = await this.pdfService.generate(order.id);
@@ -139,6 +141,28 @@ export class ServiceOrdersService {
 
   // === Ordens de serviço ===
 
+  async laboratory(tv: boolean) {
+    const tenant = this.tenantContext.getTenantId();
+    if (!tenant) throw new BadRequestException('Empresa obrigatória');
+    const statuses = await this.findAllStatuses(true);
+    const excluded = statuses.filter(s => s.isFinal && s.key !== 'concluida').map(s => s.key);
+    const qb = this.ordersRepository.createQueryBuilder('o')
+      .select(['o.id','o.number','o.equipment','o.brand','o.model','o.statusKey','o.openedAt','o.stageAt','o.deadline','o.urgent'])
+      .where('o.tenantId = :tenant AND o.deliveredAt IS NULL', { tenant })
+      .andWhere('o.statusKey NOT IN (:...excluded)', { excluded: ['cancelada', ...excluded] })
+      .orderBy('o.urgent','DESC','NULLS LAST').addOrderBy('o.deadline','ASC','NULLS LAST').addOrderBy('o.openedAt','ASC');
+    if (!tv) qb.leftJoin('o.customer','c','c.tenantId = :tenant')
+      .leftJoin('o.technician','t','t.tenantId = :tenant')
+      .addSelect(['c.id','c.name','t.id','t.name','o.customerReport','o.serialNumber','o.serviceType']);
+    return { orders: await qb.getMany(), statuses };
+  }
+
+  private mobile(value: unknown) {
+    const digits = String(value || '').replace(/\D/g, '');
+    if (!/^(55)?[1-9]\d9\d{8}$/.test(digits)) throw new BadRequestException('Informe um celular com DDD');
+    return digits.slice(-11);
+  }
+
   async findAll(filters: { status?: string; customerId?: string; technicianId?: string; search?: string } = {}) {
     const qb = this.ordersRepository
       .createQueryBuilder('o')
@@ -187,7 +211,15 @@ export class ServiceOrdersService {
       await this.tenantsService.assertWithinLimit(tenantId, 'maxServiceOrdersPerMonth', monthCount, 'Limite de ordens de serviço deste mês atingido no plano contratado.');
     }
 
+    const deadline = dto.deadline ? new Date(dto.deadline) : null;
+    if (deadline && !Number.isFinite(deadline.getTime())) throw new BadRequestException('Prazo inválido');
     const order = this.ordersRepository.create({
+      whatsapp: this.mobile(dto.whatsapp),
+      authorized: dto.authorized === true,
+      damage: String(dto.damage || '').trim() || null,
+      urgent: dto.urgent === true,
+      deadline,
+      stageAt: new Date(),
       tenantId: tenantId || undefined,
       customerId: dto.customerId,
       technicianId: dto.technicianId || null,
@@ -216,6 +248,20 @@ export class ServiceOrdersService {
   async update(id: string, dto: any, userId?: string): Promise<ServiceOrder> {
     const order = await this.findOne(id);
     const previousStatus = order.statusKey;
+    if (dto.customerId !== undefined && dto.customerId !== order.customerId) {
+      order.whatsapp = this.mobile(dto.whatsapp);
+      order.authorized = dto.authorized === true;
+    }
+    if (dto.deliver === true) {
+      if (previousStatus !== 'concluida' || Object.keys(dto).length !== 1)
+        throw new BadRequestException('Conclua a OS antes de registrar a entrega');
+      if (!order.deliveredAt) {
+        order.deliveredAt = new Date();
+        await this.ordersRepository.save(order);
+        await this.addEvent(id, 'delivered', previousStatus, 'Equipamento entregue', userId);
+      }
+      return order;
+    }
 
     // findOne carrega as relações, e no save() o objeto da relação vence a coluna: sem descartar o
     // objeto antigo, a troca de cliente/atendente era ignorada em silêncio.
@@ -235,6 +281,8 @@ export class ServiceOrdersService {
       const statuses = await this.findAllStatuses(true);
       const target = statuses.find((s) => s.key === dto.statusKey);
       if (!target) throw new BadRequestException('Status inválido');
+      order.stageAt = new Date();
+      order.deliveredAt = null;
       order.statusKey = target.key;
       if (!order.startedAt && target.key !== 'iniciando') order.startedAt = new Date();
       if (target.isFinal && !order.completedAt) order.completedAt = new Date();
@@ -277,6 +325,7 @@ export class ServiceOrdersService {
     order.laborCost = Number(dto.laborCost || 0);
     order.totalCost = Number(order.partsCost) + Number(order.laborCost);
     order.completedAt = new Date();
+    order.stageAt = new Date();
     if (finalStatus) order.statusKey = finalStatus.key;
 
     const saved = await this.ordersRepository.save(order);

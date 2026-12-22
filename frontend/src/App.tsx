@@ -45,6 +45,7 @@ const InterAdvanced = lazy(() => import('./pages/InterAdvanced').then(module => 
 const PurchasesAdvanced = lazy(() => import('./pages/PurchasesAdvanced').then(module => ({ default: module.PurchasesAdvanced })))
 const Operations = lazy(() => import('./pages/Operations').then(module => ({ default: module.Operations })))
 const Crm = lazy(() => import('./pages/Crm').then(module => ({ default: module.Crm })))
+const Laboratory = lazy(() => import('./pages/Laboratory'))
 const ServiceOrders = lazy(() => import('./pages/ServiceOrders').then(module => ({ default: module.ServiceOrders })))
 const ServiceOrderForm = lazy(() => import('./pages/ServiceOrderForm').then(module => ({ default: module.ServiceOrderForm })))
 const ServiceOrderDetail = lazy(() => import('./pages/ServiceOrderDetail').then(module => ({ default: module.ServiceOrderDetail })))
@@ -101,6 +102,7 @@ function App() {
               <Route path="security" element={<SuperAdminSecurity />} />
               <Route path="account" element={<SuperAdminAccount />} />
             </Route>
+            <Route path="/laboratorio/tv" element={<PrivateRoute><Laboratory tv /></PrivateRoute>} />
             <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />
@@ -113,6 +115,7 @@ function App() {
               <Route path="/commissions" element={<Commissions />} />
               <Route path="/stock" element={<Stock />} />
               <Route path="/routes" element={<RoutesPage />} />
+              <Route path="/laboratorio" element={<Laboratory />} />
               <Route path="/service-orders" element={<ServiceOrders />} />
               <Route path="/service-orders/new" element={<ServiceOrderForm />} />
               <Route path="/service-orders/:id" element={<ServiceOrderDetail />} />

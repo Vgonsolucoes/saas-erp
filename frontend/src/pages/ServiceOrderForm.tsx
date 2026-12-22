@@ -25,6 +25,26 @@ export function ServiceOrderForm() {
   const [diagnosis, setDiagnosis] = useState('')
   const [observations, setObservations] = useState('')
   const [beforePhotos, setBeforePhotos] = useState<FileList | null>(null)
+  const [whatsapp, setWhatsapp] = useState('')
+  const [authorized, setAuthorized] = useState(false)
+  const [urgent, setUrgent] = useState(false)
+  const [deadline, setDeadline] = useState('')
+  const [hasDamage, setHasDamage] = useState(false)
+  const [damage, setDamage] = useState('')
+  const [extra, setExtra] = useState<Record<string, File[]>>({})
+  function photos(type: string, label: string) {
+    const files = extra[type] || []
+    return <div className="space-y-2">
+      <label className="block text-sm font-medium">{label}
+        <input type="file" accept="image/*" multiple className="input mt-1" onChange={e => {
+          setExtra({ ...extra, [type]: [...files, ...Array.from(e.target.files || [])] })
+          e.target.value = ''
+        }} />
+      </label>
+      {files.map((file,i) => <button key={i} type="button" className="mr-2 rounded bg-slate-100 px-2 py-1 text-xs text-slate-800"
+        onClick={() => setExtra({ ...extra, [type]: files.filter((_,j) => j !== i) })}>{file.name} ×</button>)}
+    </div>
+  }
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -39,29 +59,37 @@ export function ServiceOrderForm() {
 
   async function submit() {
     if (!customerId) { setError('Selecione o cliente'); return }
+    if (!/^(55)?[1-9]\d9\d{8}$/.test(whatsapp.replace(/\D/g,''))) { setError('Informe um celular com DDD e 9 dígitos'); return }
+    if (hasDamage && !damage.trim()) { setError('Descreva a avaria'); return }
     if (!serviceType.trim()) { setError('Informe o tipo de serviço'); return }
     if (!customerReport.trim()) { setError('Registre o relato do cliente'); return }
     if (!beforePhotos?.length) { setError('Anexe ao menos uma foto do estado inicial (antes) do equipamento/local'); return }
+    const groups = Object.entries({ ...extra, foto_antes: Array.from(beforePhotos) })
+    if (groups.some(([,files]) => files.length > 10 || files.some(f => f.size > 20*1024*1024))) {
+      setError('Limite de 10 fotos por categoria e 20 MB por foto'); return
+    }
     setError('')
     setSaving(true)
     try {
       const res = await api.post('/service-orders', {
         customerId, technicianId: technicianId || null, serviceType,
+        whatsapp, authorized, urgent, deadline: deadline ? new Date(deadline).toISOString() : null,
+        damage: hasDamage ? damage : null,
         equipment, brand, model, serialNumber, accessories,
         customerReport, diagnosis, observations,
       })
-      try {
-        const formData = new FormData()
-        Array.from(beforePhotos).forEach(file => formData.append('files', file))
-        formData.append('type', 'foto_antes')
-        await api.post(`/service-orders/${res.data.id}/attachments`, formData, { headers: { 'Content-Type': 'multipart/form-data' } })
-      } catch (uploadError: unknown) {
-        // A OS já foi criada — não desfazemos, só avisamos pra anexar a foto manualmente na tela da OS.
-        notify(getErrorMessage(uploadError, 'OS criada, mas houve erro ao enviar a foto do antes. Anexe na tela da OS.'), 'error')
-        navigate(`/service-orders/${res.data.id}`)
-        return
+      const failures: string[] = []
+      for (const [type, files] of groups) {
+        if (!files.length) continue
+        const data = new FormData()
+        files.forEach(file => data.append('files',file))
+        data.append('type', type)
+        try {
+          await api.post('/service-orders/' + res.data.id + '/attachments', data, { headers: { 'Content-Type': 'multipart/form-data' } })
+        } catch { failures.push(...files.map(f => f.name)) }
       }
-      notify('Ordem de serviço criada', 'success')
+      if (failures.length) notify('OS criada. Reenvie os anexos pela OS: ' + failures.join(', '), 'error')
+      else notify('Ordem de serviço criada', 'success')
       navigate(`/service-orders/${res.data.id}`)
     } catch (e: unknown) {
       setError(getErrorMessage(e, 'Erro ao criar ordem de serviço'))
@@ -71,7 +99,7 @@ export function ServiceOrderForm() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <div className="mx-auto max-w-4xl space-y-5">
       <PageHeader
         title="Nova ordem de serviço"
         description="Informe o cliente e o serviço a ser realizado."
@@ -81,14 +109,22 @@ export function ServiceOrderForm() {
       {error && <div className="rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</div>}
 
       <div className="card space-y-4">
-        <h2 className="font-semibold text-gray-900 dark:text-white">Cliente e atendente</h2>
+        <h2 className="font-semibold text-gray-900 dark:text-white">01 · Cliente e responsável</h2>
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Cliente *</label>
-          <select className="input" value={customerId} onChange={e => setCustomerId(e.target.value)}>
+          <select className="input" value={customerId} onChange={e => {
+            setCustomerId(e.target.value)
+            setWhatsapp(customers.find(c => c.id === e.target.value)?.phone || '')
+            setAuthorized(false)
+          }}>
             <option value="">Selecione o cliente...</option>
             {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
+        <label className="block text-sm">Celular / WhatsApp desta OS *
+          <input type="tel" className="input mt-1" placeholder="(31) 90000-0000" value={whatsapp} onChange={e => { setWhatsapp(e.target.value); setAuthorized(false) }} />
+        </label>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={authorized} onChange={e => setAuthorized(e.target.checked)} />Cliente autorizou atualizações pelo WhatsApp</label>
         {selectedCustomer && (
           <div className="grid grid-cols-1 gap-2 rounded-lg bg-gray-50 p-3 text-xs text-gray-600 dark:bg-gray-900 dark:text-gray-300 sm:grid-cols-2">
             <p><span className="text-gray-400">Documento:</span> {selectedCustomer.cpfCnpj || '-'}</p>
@@ -108,7 +144,7 @@ export function ServiceOrderForm() {
       </div>
 
       <div className="card space-y-4">
-        <h2 className="font-semibold text-gray-900 dark:text-white">Informações do produto</h2>
+        <h2 className="font-semibold text-gray-900 dark:text-white">02 · Equipamento</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Equipamento</label>
@@ -127,14 +163,31 @@ export function ServiceOrderForm() {
             <input className="input" value={serialNumber} onChange={e => setSerialNumber(e.target.value)} />
           </div>
         </div>
+        {photos('foto_etiqueta','Etiqueta do equipamento')}
+      </div>
+      <div className="card space-y-4">
+        <h2 className="font-semibold">03 · Vistoria de entrada</h2>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={hasDamage} onChange={e => {
+          setHasDamage(e.target.checked)
+          if (!e.target.checked) setExtra({ ...extra, foto_avaria: [] })
+        }} />Equipamento apresenta avarias</label>
+        {hasDamage && <>
+          <textarea aria-label="Descrição da avaria" className="input" placeholder="Descreva os danos e a localização" value={damage} onChange={e => setDamage(e.target.value)} />
+          {photos('foto_avaria','Fotos das avarias')}
+        </>}
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Acessórios entregues</label>
           <input className="input" value={accessories} onChange={e => setAccessories(e.target.value)} placeholder="Ex: carregador, mouse, cabo de força..." />
         </div>
+        {photos('foto_acessorios','Fotos dos acessórios')}
       </div>
 
       <div className="card space-y-4">
-        <h2 className="font-semibold text-gray-900 dark:text-white">Serviço</h2>
+        <h2 className="font-semibold text-gray-900 dark:text-white">04 · Atendimento e diagnóstico</h2>
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <label>Prazo previsto<input type="datetime-local" className="input" value={deadline} onChange={e => setDeadline(e.target.value)} /></label>
+          <label className="flex gap-2"><input type="checkbox" checked={urgent} onChange={e => setUrgent(e.target.checked)} />Prioridade alta</label>
+        </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Tipo de serviço *</label>
           <input className="input" list="service-type-suggestions" value={serviceType} onChange={e => setServiceType(e.target.value)} placeholder="Ex: Manutenção de computador, instalação de rede..." />
@@ -165,7 +218,7 @@ export function ServiceOrderForm() {
       <div className="card space-y-3">
         <h2 className="font-semibold text-gray-900 dark:text-white">Foto do antes *</h2>
         <p className="text-xs text-gray-500">Obrigatório: registre o estado inicial do equipamento/local antes de iniciar o serviço.</p>
-        <input type="file" multiple accept="image/*" capture="environment" className="input" onChange={e => setBeforePhotos(e.target.files)} />
+        <input type="file" multiple accept="image/*" className="input" onChange={e => setBeforePhotos(e.target.files)} />
         {beforePhotos && beforePhotos.length > 0 && (
           <p className="text-xs text-gray-500">{beforePhotos.length} arquivo(s) selecionado(s)</p>
         )}
