@@ -1,0 +1,154 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Printing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace Vgon.PrintAgent
+{
+    internal sealed class InstallerForm : Form
+    {
+        private readonly TextBox server = new TextBox { Text = "https://erp.vgon.com.br", Dock = DockStyle.Fill };
+        private readonly TextBox code = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Fill, MaxLength = 64 };
+        private readonly ComboBox printer = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown };
+        private readonly CheckBox simulation = new CheckBox { Text = "Modo de simulação (gera prévia, sem impressão física)", Checked = true, AutoSize = true };
+        private readonly Label status = new Label { AutoSize = true, MaximumSize = new Size(500, 0), Text = "Obtenha o código em Manutenção > Impressoras e agentes." };
+        private readonly Button install = new Button { Text = "Instalar agente", AutoSize = true, Height = 38, Padding = new Padding(12, 5, 12, 5) };
+
+        public InstallerForm()
+        {
+            Text = "Instalador | VGON Print Agent";
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(580, 355);
+            MinimumSize = new Size(600, 395);
+            Font = new Font("Segoe UI", 10);
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 1, RowCount = 11, AutoSize = true };
+            root.Controls.Add(new Label { Text = "VGON Print Agent", Font = new Font("Segoe UI", 19, FontStyle.Bold), AutoSize = true, ForeColor = Color.FromArgb(31, 41, 55) });
+            root.Controls.Add(new Label { Text = "Impressão automática de ordens de serviço em A4", AutoSize = true, Padding = new Padding(0, 0, 0, 12) });
+            root.Controls.Add(new Label { Text = "Endereço do ERP", AutoSize = true });
+            root.Controls.Add(server);
+            root.Controls.Add(new Label { Text = "Código de ativação", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
+            root.Controls.Add(code);
+            root.Controls.Add(new Label { Text = "Impressora do Windows", AutoSize = true, Padding = new Padding(0, 7, 0, 0) });
+            foreach (string name in PrinterSettings.InstalledPrinters) printer.Items.Add(name);
+            string samsung = printer.Items.Cast<string>().FirstOrDefault(name => name.IndexOf("Samsung", StringComparison.OrdinalIgnoreCase) >= 0);
+            printer.Text = samsung ?? new PrinterSettings().PrinterName;
+            root.Controls.Add(printer);
+            root.Controls.Add(simulation);
+            root.Controls.Add(status);
+            root.Controls.Add(install);
+            Controls.Add(root);
+            AcceptButton = install;
+            install.Click += InstallClicked;
+        }
+
+        private async void InstallClicked(object sender, EventArgs e)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(server.Text.Trim(), UriKind.Absolute, out uri) ||
+                (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback)) ||
+                !String.IsNullOrEmpty(uri.UserInfo) || uri.AbsolutePath != "/" ||
+                !String.IsNullOrEmpty(uri.Query) || !String.IsNullOrEmpty(uri.Fragment))
+            {
+                status.Text = "Informe a origem HTTPS do ERP (HTTP apenas em localhost).";
+                return;
+            }
+            string activation = code.Text.Trim();
+            if (activation.Length != 64 || activation.Any(c => !Uri.IsHexDigit(c)))
+            {
+                status.Text = "Informe um código de ativação válido de 64 caracteres.";
+                return;
+            }
+            if (String.IsNullOrWhiteSpace(printer.Text))
+            {
+                status.Text = "Informe o nome da impressora.";
+                return;
+            }
+            string printerName = printer.Text.Trim();
+            bool simulate = simulation.Checked;
+            install.Enabled = false;
+            status.Text = "Instalando e registrando inicialização automática...";
+            try
+            {
+                string result = await Task.Run(() => Install(uri.GetLeftPart(UriPartial.Authority), activation, printerName, simulate));
+                code.Clear();
+                status.Text = "Instalação concluída. Confira o agente no ERP.";
+                MessageBox.Show(this, result, "VGON Print Agent", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Close();
+            }
+            catch (Exception ex)
+            {
+                status.Text = "Instalação não concluída.";
+                MessageBox.Show(this, ex.Message, "VGON Print Agent", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                install.Enabled = true;
+            }
+        }
+
+        private static void Extract(string filename, string directory)
+        {
+            using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream(filename))
+            {
+                if (source == null) throw new InvalidOperationException("Arquivo interno ausente: " + filename);
+                using (var target = new FileStream(Path.Combine(directory, filename), FileMode.CreateNew))
+                    source.CopyTo(target);
+            }
+        }
+
+        private static string Install(string server, string code, string printer, bool simulation)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "VGON-Install-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                Extract("Instalar.ps1", directory);
+                Extract("VGON-Print-Agent.ps1", directory);
+                string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
+                var info = new ProcessStartInfo
+                {
+                    FileName = ps,
+                    WorkingDirectory = directory,
+                    Arguments = "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command \"try { & './Instalar.ps1' -Server $env:VGON_SETUP_SERVER -Code $env:VGON_SETUP_CODE -Printer $env:VGON_SETUP_PRINTER -Simulate:($env:VGON_SETUP_SIMULATE -eq 'true'); exit 0 } catch { Write-Error $_; exit 1 }\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                info.EnvironmentVariables["VGON_SETUP_SERVER"] = server;
+                info.EnvironmentVariables["VGON_SETUP_CODE"] = code;
+                info.EnvironmentVariables["VGON_SETUP_PRINTER"] = printer;
+                info.EnvironmentVariables["VGON_SETUP_SIMULATE"] = simulation ? "true" : "false";
+                using (Process process = Process.Start(info))
+                {
+                    var stdout = process.StandardOutput.ReadToEndAsync();
+                    var stderr = process.StandardError.ReadToEndAsync();
+                    process.WaitForExit();
+                    if (process.ExitCode != 0)
+                        throw new InvalidOperationException("Falha na instalação. " + stderr.Result.Replace(code, "[código protegido]"));
+                    return stdout.Result.Replace(code, "[código protegido]");
+                }
+            }
+            finally
+            {
+                foreach (string filename in new[] { "Instalar.ps1", "VGON-Print-Agent.ps1" })
+                {
+                    string path = Path.Combine(directory, filename);
+                    if (File.Exists(path)) File.Delete(path);
+                }
+                if (Directory.Exists(directory)) Directory.Delete(directory, false);
+            }
+        }
+
+        [STAThread]
+        private static void Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new InstallerForm());
+        }
+    }
+}
+

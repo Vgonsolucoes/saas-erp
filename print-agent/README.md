@@ -2,6 +2,12 @@
 
 Agente de impressão de OS em A4. Requer Windows PowerShell 5.1 e driver de impressão instalado no Windows. A configuração inicial recomenda simulação.
 
+## Instalador executável
+
+Abra **VGON-Print-Agent-Setup.exe** no servidor Windows, confirme a elevação, informe endereço do ERP e código de ativação, selecione a impressora e clique em Instalar agente. O modo simulado é marcado por padrão. O executável inclui os scripts de instalação e agente. Ele ainda não possui assinatura digital.
+
+Para gerar novamente o executável, utilize Build-Installer.ps1 em Windows com .NET Framework 4.x.
+
 ## Instalação no servidor
 
 No ERP, abra Manutenção → Impressoras e agentes e gere um código de ativação. Ele expira em dez minutos e pode ser utilizado uma vez. No servidor, verifique o nome da impressora com o comando abaixo.
