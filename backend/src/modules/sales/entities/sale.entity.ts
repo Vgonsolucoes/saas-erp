@@ -27,6 +27,9 @@ export class Sale {
   @Column({ name: 'tenant_id', type: 'uuid', nullable: true })
   tenantId: string;
 
+  @Column({ name: 'service_order_id', type: 'uuid', nullable: true })
+  serviceOrderId: string;
+
   @Column({ name: 'technician_id' })
   technicianId: string;
 

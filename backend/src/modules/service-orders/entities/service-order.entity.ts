@@ -6,6 +6,8 @@ import { ServiceOrderEvent } from './service-order-event.entity';
 
 @Entity('service_orders')
 export class ServiceOrder {
+  linkedSaleId?: string;
+
   @PrimaryGeneratedColumn('uuid')
   id: string;
 

@@ -1,3 +1,5 @@
+import { Service } from '../services/entities/service.entity';
+import { Customer } from '../customers/entities/customer.entity';
 import { Injectable, Logger, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In, QueryRunner } from 'typeorm';
@@ -65,7 +67,7 @@ export class SalesService {
     private fiscalReissue: FiscalReissueService,
   ) {}
 
-  async create(createSaleDto: any, userId?: string): Promise<Sale> {
+  async create(createSaleDto: any, userId?: string, source?: {orderId:string;role:string}): Promise<Sale> {
     const today = new Date(); const todayLocal = today.getFullYear() + '-' + String(today.getMonth()+1).padStart(2,'0') + '-' + String(today.getDate()).padStart(2,'0');
     if (createSaleDto.dueDate && createSaleDto.dueDate < todayLocal) throw new BadRequestException('Vencimento da venda não pode estar no passado');
     const queryRunner = this.dataSource.createQueryRunner();
@@ -73,7 +75,58 @@ export class SalesService {
     await queryRunner.startTransaction();
 
     try {
-      const { items, alreadyPaid = false, ...saleData } = createSaleDto;
+      if (source) {
+        const tenantId=this.tenantContext.requireTenantId();
+        const [order]=await queryRunner.query('SELECT * FROM service_orders WHERE id=$1 AND tenant_id=$2 FOR UPDATE',[source.orderId,tenantId]);
+        if(!order)throw new NotFoundException('Ordem de serviço não encontrada');
+        if(source.role==='tecnico' && order.technician_id && order.technician_id!==userId)throw new ForbiddenException('OS atribuída a outro técnico');
+        const [existing]=await queryRunner.query('SELECT id,technician_id FROM sales WHERE service_order_id=$1 AND tenant_id=$2',[source.orderId,tenantId]);
+        if(existing){
+          if(source.role==='tecnico'&&existing.technician_id!==userId)throw new ForbiddenException('Você não tem acesso a esta venda');
+          await queryRunner.commitTransaction();
+          return this.findOne(existing.id,userId,source.role);
+        }
+        const q=order.quote;
+        if(order.status_key!=='concluida'||!order.completed_at||q?.status!=='approved')throw new BadRequestException('Conclua a OS com orçamento aprovado antes de converter');
+        if(Math.round(Number(order.total_cost)*100)!==Math.round(Number(q.total)*100))throw new BadRequestException('O valor concluído difere do orçamento aprovado');
+        const method=String(createSaleDto.paymentMethod||'');
+        if(!['pix','transferencia','boleto','cartao_credito'].includes(method))throw new BadRequestException('Escolha uma forma de pagamento pendente');
+        const dueDate=createSaleDto.dueDate;
+        if(method==='boleto'&&(!/^\d{4}-\d{2}-\d{2}$/.test(String(dueDate))||dueDate<todayLocal))throw new BadRequestException('Informe vencimento válido');
+        const customer=await queryRunner.manager.findOne(Customer,{where:{id:order.customer_id,tenantId}});
+        if(!customer)throw new BadRequestException('Cliente não encontrado');
+        const technicianId=order.technician_id||userId;
+        const technician=await queryRunner.manager.findOne(User,{where:{id:technicianId,tenantId,active:true}});
+        if(!technician)throw new BadRequestException('Responsável pela venda indisponível');
+        const commissionPercentage=Number(createSaleDto.commissionPercentage??10);
+        if(!Number.isFinite(commissionPercentage)||commissionPercentage<0||commissionPercentage>100)throw new BadRequestException('Comissão inválida');
+        const mapping=createSaleDto.catalogIds||{};
+        const items=[];
+        for(const [index,item] of q.items.entries()){
+          const catalogId=item.catalogId||mapping[index];
+          if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(catalogId)))throw new BadRequestException('Vincule o item '+item.name+' ao cadastro comercial');
+          if(item.kind==='product'){
+            const product=await queryRunner.manager.findOne(Product,{where:{id:catalogId,tenantId,active:true}});
+            if(!product)throw new BadRequestException('Produto indisponível: '+item.name);
+            items.push({productId:product.id,name:item.name,quantity:item.quantity,unitPrice:item.price,costPrice:Number(product.purchasePrice),taxPercentage:Number(product.taxPercentage)});
+          }else{
+            const service=await queryRunner.manager.findOne(Service,{where:{id:catalogId,tenantId,active:true}});
+            if(!service)throw new BadRequestException('Serviço indisponível: '+item.name);
+            items.push({serviceId:service.id,name:item.name,quantity:item.quantity,unitPrice:item.price,costPrice:Number(service.operationalCost),taxPercentage:Number(service.taxPercentage)});
+          }
+        }
+        for (const item of items) {
+          const gross=moneyMultiply(item.unitPrice,item.quantity);
+          const tax=moneyMultiply(gross,item.taxPercentage/100);
+          Object.assign(item,{taxAmount:tax,netProfit:money(gross-moneyMultiply(item.costPrice,item.quantity)-tax)});
+        }
+        createSaleDto={customerId:order.customer_id,technicianId,paymentMethod:method,installments:1,
+          ...(method==='boleto'?{dueDate,dueDay:Number(dueDate.slice(8,10))}:{}),
+          saleType:'eventual',discountAmount:q.discount,commissionPercentage,
+          observations:'Origem: OS #'+String(order.number).padStart(5,'0')+' · orçamento v'+q.version,items};
+      }
+      const { items, alreadyPaid = false, serviceOrderId: _ignoredSource, ...saleData } = createSaleDto;
+      if(source)saleData.serviceOrderId=source.orderId;
       const tenantId = this.tenantContext.getTenantId();
       if (tenantId) saleData.tenantId = tenantId;
       if (alreadyPaid) {
@@ -196,6 +249,9 @@ export class SalesService {
       // A venda e seus registros financeiros devem confirmar ou falhar juntos.
       await this.financialService.createFromSale(savedSale, userId || saleData.technicianId, queryRunner.manager);
 
+      if(source){
+        await queryRunner.query("INSERT INTO service_order_events(service_order_id,tenant_id,type,status_key,description,metadata,created_by) VALUES($1,$2,'sale_created','concluida',$3,$4,$5)",[source.orderId,saleData.tenantId,'Venda criada a partir da OS',JSON.stringify({saleId:savedSale.id}),userId]);
+      }
       await queryRunner.commitTransaction();
 
       // Notificar financeiro por email

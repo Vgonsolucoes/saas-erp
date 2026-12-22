@@ -26,6 +26,7 @@ interface Sale {
   installments: number
   createdAt: string
   items: any[]
+  serviceOrderId?: string
   observations?: string
 }
 
@@ -496,6 +497,7 @@ function SaleDetailModal({ sale, onClose, isAdmin, isFinanceiro, approve, cancel
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div><span className="text-gray-500">Cliente:</span> <span className="font-medium">{sale.customer?.name}</span></div>
             <div><span className="text-gray-500">Técnico:</span> <span className="font-medium">{sale.technician?.name}</span></div>
+            {sale.serviceOrderId && <div><Link className="text-primary-600 underline font-medium" to={'/service-orders/'+sale.serviceOrderId}>Abrir ordem de serviço de origem</Link></div>}
             <div><span className="text-gray-500">Pagamento:</span> <span className="font-medium">{paymentLabels[sale.paymentMethod] || sale.paymentMethod}{sale.installments > 1 ? ` (${sale.installments}x)` : ''}</span></div>
             <div><span className="text-gray-500">Status:</span> <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusColors[sale.status] || ''}`}>{statusLabels[sale.status] || sale.status}</span></div>
             <div><span className="text-gray-500">Total:</span> <span className="font-bold text-green-600">R$ {Number(sale.totalAmount).toFixed(2)}</span></div>

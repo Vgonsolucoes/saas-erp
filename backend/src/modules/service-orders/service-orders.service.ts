@@ -168,6 +168,8 @@ export class ServiceOrdersService {
       relations: ['customer', 'technician', 'attachments'],
     });
     if (!order) throw new NotFoundException('Ordem de serviço não encontrada');
+    const [sale]=await this.ordersRepository.query('SELECT id FROM sales WHERE service_order_id=$1 AND tenant_id=$2',[order.id,order.tenantId]);
+    order.linkedSaleId=sale?.id;
     return order;
   }
 
@@ -321,6 +323,7 @@ export class ServiceOrdersService {
 
   async remove(id: string): Promise<void> {
     const order = await this.findOne(id);
+    if(order.linkedSaleId)throw new BadRequestException('A OS já possui venda vinculada e deve permanecer no histórico');
     for (const attachment of order.attachments || []) {
       await unlink(attachment.storagePath).catch(() => {});
     }

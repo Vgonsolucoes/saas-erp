@@ -27,6 +27,12 @@ export class SalesController {
     return this.salesService.create({ ...createSaleDto, technicianId: createSaleDto.technicianId || req.user.id }, req.user.id);
   }
 
+  @Post('from-service-order/:id')
+  @Roles(UserRole.ADMIN, UserRole.FINANCEIRO, UserRole.TECNICO)
+  fromServiceOrder(@Param('id') id:string,@Body() body:any,@Request() req:any) {
+    return this.salesService.create(body,req.user.id,{orderId:id,role:req.user.role});
+  }
+
   @Get()
   @Roles(UserRole.ADMIN, UserRole.FINANCEIRO, UserRole.TECNICO)
   findAll(@Query('page') page: string | undefined, @Query('limit') limit: string | undefined, @Request() req: any) {

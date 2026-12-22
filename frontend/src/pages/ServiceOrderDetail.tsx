@@ -1,3 +1,4 @@
+import { ServiceOrderSale } from '../components/ServiceOrderSale'
 import { ServiceOrderNotifications } from '../components/ServiceOrderNotifications'
 import { ServiceOrderQuote, type Quote } from '../components/ServiceOrderQuote'
 import { ServiceOrderTracking } from '../components/ServiceOrderTracking'
@@ -21,6 +22,7 @@ interface Customer {
 interface Order {
   id: string
   number: number
+  linkedSaleId?: string
   quote?: Quote | null
   whatsapp?: string
   authorized?: boolean
@@ -288,6 +290,7 @@ export function ServiceOrderDetail() {
       <ServiceOrderTracking id={order.id} />
       <ServiceOrderNotifications id={order.id} status={order.statusKey} quoteVersion={order.quote?.version} />
       <ServiceOrderQuote id={order.id} quote={order.quote} initialDiagnosis={order.diagnosis} closed={isClosed} onSaved={load} />
+      <ServiceOrderSale id={order.id} quote={order.quote} linkedSaleId={order.linkedSaleId} status={order.statusKey} onConverted={load} />
       {/* Status */}
       <div className="card space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
