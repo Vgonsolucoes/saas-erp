@@ -1,3 +1,4 @@
+import { ServiceOrderTrackingController } from './service-order-tracking.controller';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ServiceOrder } from './entities/service-order.entity';
@@ -15,7 +16,7 @@ import { User } from '../users/entities/user.entity';
 @Module({
   imports: [TypeOrmModule.forFeature([ServiceOrder, ServiceOrderStatus, ServiceOrderAttachment, ServiceOrderEvent, FiscalConfig, User]), WhatsappModule, PlatformModule],
   providers: [ServiceOrdersService, ServiceOrderPdfService],
-  controllers: [ServiceOrdersController],
+  controllers: [ServiceOrdersController, ServiceOrderTrackingController],
   exports: [ServiceOrdersService],
 })
 export class ServiceOrdersModule {}

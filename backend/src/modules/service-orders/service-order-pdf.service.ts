@@ -1,3 +1,4 @@
+import { trackingBase, trackingQr } from './service-order-tracking.controller';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -33,7 +34,8 @@ export class ServiceOrderPdfService {
     const config = await this.configRepository.findOne({ where: {} });
     const statuses = await this.statusesRepository.find();
     const statusLabel = statuses.find((s) => s.key === order.statusKey)?.label || order.statusKey;
-    return this.render(order, config, statusLabel);
+    const token = await this.ordersRepository.createQueryBuilder('o').select('o.trackingToken','token').where('o.id=:id AND o.tenantId=:tenantId',{id,tenantId:order.tenantId}).getRawOne();
+    return this.render(order, config, statusLabel, token?.token);
   }
 
   private logoBuffer(value?: string): Buffer | null {
@@ -43,7 +45,7 @@ export class ServiceOrderPdfService {
     try { return Buffer.from(match[1].replace(/\s/g, ''), 'base64'); } catch { return null; }
   }
 
-  private async render(order: ServiceOrder, config: FiscalConfig | null, statusLabel: string): Promise<Buffer> {
+  private async render(order: ServiceOrder, config: FiscalConfig | null, statusLabel: string, trackingToken?: string): Promise<Buffer> {
     const doc = new PDFDocument({ size: 'A4', margin: MARGIN, bufferPages: true });
     const chunks: Buffer[] = [];
     doc.on('data', (c) => chunks.push(Buffer.from(c)));
@@ -98,6 +100,17 @@ export class ServiceOrderPdfService {
     doc.font('Helvetica-Bold').fontSize(16).fillColor('#111827').text(`ORDEM DE SERVIÇO Nº ${String(order.number).padStart(5, '0')}`);
     doc.font('Helvetica').fontSize(9).fillColor('#6b7280').text(`Aberta em ${dateFmt(order.openedAt)}  ·  Status atual: ${statusLabel}`);
     doc.moveDown(0.3);
+    if (trackingToken) {
+      ensureSpace(112);
+      const y = doc.y;
+      const links = [trackingBase()+'/service-orders/'+order.id,trackingBase()+'/acompanhar-os/'+trackingToken];
+      for (let i=0;i<links.length;i++) {
+        const x=MARGIN+i*140;
+        doc.image(await trackingQr(links[i]),x,y,{width:82});
+        doc.font('Helvetica').fontSize(9).text(i===0?'Equipe técnica':'Acompanhar OS',x,y+84,{width:120,link:links[i]});
+      }
+      doc.x=MARGIN; doc.y=y+106;
+    }
 
     sectionTitle('Cliente');
     field('Nome / Razão Social', order.customer?.name);

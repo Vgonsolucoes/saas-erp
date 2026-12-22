@@ -45,6 +45,9 @@ export class ServiceOrder {
   @Column({ name: 'stage_at', type: 'timestamp', nullable: true })
   stageAt: Date;
 
+  @Column({ name: 'tracking_token', type: 'uuid', nullable: true, select: false })
+  trackingToken: string;
+
   // Informações do produto/equipamento atendido
   @Column({ type: 'varchar', length: 120, nullable: true })
   equipment: string;

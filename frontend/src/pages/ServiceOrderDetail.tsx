@@ -1,3 +1,4 @@
+import { ServiceOrderTracking } from '../components/ServiceOrderTracking'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Printer, Download, Trash2, Upload, X, CheckCircle2, Ban, Save } from 'lucide-react'
@@ -277,6 +278,7 @@ export function ServiceOrderDetail() {
         </>}
       />
 
+      <ServiceOrderTracking id={order.id} />
       {/* Status */}
       <div className="card space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

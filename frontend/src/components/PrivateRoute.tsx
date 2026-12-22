@@ -17,7 +17,7 @@ export function PrivateRoute({ children }: PrivateRouteProps) {
     )
   }
 
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) return <Navigate to="/login" state={{ redirect: location.pathname }} replace />
 
   const adminOnly = ['/users', '/email-settings', '/vehicles']
   const officeOnly = [

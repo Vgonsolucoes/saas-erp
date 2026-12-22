@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { Turnstile } from '../components/Turnstile'
 import { Eye, EyeOff, User, Lock, Building2, Mail, Headphones } from 'lucide-react'
@@ -26,6 +26,7 @@ export function Login() {
 
   const { login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -40,7 +41,7 @@ export function Login() {
       await login(email, password, captchaToken || undefined, rememberMe)
       // Só guarda o e-mail depois de um login que deu certo; desmarcar o campo esquece o e-mail.
       writeRememberedEmail(rememberMe ? email.trim() : null)
-      navigate('/dashboard')
+      navigate(typeof location.state?.redirect === 'string' && /^\/service-orders\/[0-9a-f-]{36}$/i.test(location.state.redirect) ? location.state.redirect : '/dashboard')
     } catch (err: any) {
       setError(err.response?.data?.message || 'Credenciais inválidas. Verifique seu email e senha.')
       setCaptchaToken('')

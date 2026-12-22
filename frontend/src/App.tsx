@@ -46,6 +46,7 @@ const PurchasesAdvanced = lazy(() => import('./pages/PurchasesAdvanced').then(mo
 const Operations = lazy(() => import('./pages/Operations').then(module => ({ default: module.Operations })))
 const Crm = lazy(() => import('./pages/Crm').then(module => ({ default: module.Crm })))
 const Laboratory = lazy(() => import('./pages/Laboratory'))
+const PublicTracking = lazy(() => import('./pages/PublicTracking'))
 const ServiceOrders = lazy(() => import('./pages/ServiceOrders').then(module => ({ default: module.ServiceOrders })))
 const ServiceOrderForm = lazy(() => import('./pages/ServiceOrderForm').then(module => ({ default: module.ServiceOrderForm })))
 const ServiceOrderDetail = lazy(() => import('./pages/ServiceOrderDetail').then(module => ({ default: module.ServiceOrderDetail })))
@@ -85,6 +86,7 @@ function App() {
       <AuthProvider>
         <Suspense fallback={<PageLoader />}>
           <Routes>
+            <Route path="/acompanhar-os/:token" element={<PublicTracking />} />
             <Route path="/login" element={<Login />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
