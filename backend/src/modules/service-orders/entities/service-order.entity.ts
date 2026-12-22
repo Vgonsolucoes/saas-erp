@@ -48,6 +48,9 @@ export class ServiceOrder {
   @Column({ name: 'tracking_token', type: 'uuid', nullable: true, select: false })
   trackingToken: string;
 
+  @Column({ type: 'jsonb', nullable: true })
+  quote: any;
+
   // Informações do produto/equipamento atendido
   @Column({ type: 'varchar', length: 120, nullable: true })
   equipment: string;

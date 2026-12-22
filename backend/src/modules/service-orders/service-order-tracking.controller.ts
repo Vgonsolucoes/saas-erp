@@ -1,4 +1,5 @@
-import { Controller, Get, Param, Post, UseGuards, Header, NotFoundException } from '@nestjs/common';
+import { ServiceOrderQuoteService } from './service-order-quote.service';
+import { Controller, Get, Param, Post, Body, Request, UseGuards, Header, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
@@ -22,6 +23,7 @@ export class ServiceOrderTrackingController {
     @InjectRepository(ServiceOrder) private orders: Repository<ServiceOrder>,
     @InjectRepository(ServiceOrderEvent) private events: Repository<ServiceOrderEvent>,
     @InjectRepository(ServiceOrderStatus) private statuses: Repository<ServiceOrderStatus>,
+    private quotes: ServiceOrderQuoteService,
     private context: TenantContextService,
   ) {}
   @Get('public/:token')
@@ -34,7 +36,7 @@ export class ServiceOrderTrackingController {
     const label = (key: string) => statuses.find(s=>s.key===key)?.label || key;
     const history = await this.events.find({where:{tenantId:order.tenantId,serviceOrderId:order.id},order:{createdAt:'ASC'}});
     return {number:order.number,equipment:[order.equipment,order.brand,order.model].filter(Boolean).join(' '),
-      openedAt:order.openedAt,status:order.deliveredAt?'Entregue':label(order.statusKey),deadline:order.deadline,
+      quote:order.quote || null, openedAt:order.openedAt,status:order.deliveredAt?'Entregue':label(order.statusKey),deadline:order.deadline,
       history:history.filter(e=>['created','status_changed','completed','delivered'].includes(e.type)).map(e=>({date:e.createdAt,label:e.type==='delivered'?'Entregue':label(e.statusKey)}))};
   }
   private async scoped(id: string) {
@@ -43,6 +45,19 @@ export class ServiceOrderTrackingController {
     const order=await this.orders.createQueryBuilder('o').addSelect('o.trackingToken').where('o.id=:id AND o.tenantId=:tenantId',{id,tenantId}).getOne();
     if (!order) throw new NotFoundException();
     return order;
+  }
+  @Post('public/:token/decision')
+  @Header('Cache-Control','no-store')
+  decision(@Param('token') token:string,@Body() body:any) {
+    return this.quotes.decide(token,Number(body.version),body.decision);
+  }
+  @Post(':id/quote')
+  @UseGuards(JwtAuthGuard, RolesGuard, PlanGuard)
+  @RequireModule('service_orders')
+  @Roles(UserRole.ADMIN, UserRole.FINANCEIRO, UserRole.TECNICO)
+  async quote(@Param('id') id:string,@Request() req:any,@Body() body:any) {
+    const order=await this.scoped(id);
+    return this.quotes.save(id,order.tenantId,req.user.id,body);
   }
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard, PlanGuard)

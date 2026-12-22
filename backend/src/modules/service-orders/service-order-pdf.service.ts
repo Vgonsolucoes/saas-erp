@@ -111,6 +111,17 @@ export class ServiceOrderPdfService {
       }
       doc.x=MARGIN; doc.y=y+106;
     }
+    if (order.quote) {
+      const q=order.quote;
+      sectionTitle('Orçamento · versão '+q.version);
+      field('Diagnóstico',q.diagnosis);
+      for(const item of q.items) field(item.name, item.quantity+' × '+money(item.price));
+      field('Desconto',money(q.discount));
+      field('Total',money(q.total));
+      field('Validade',q.validUntil);
+      field('Prazo',q.term); field('Garantia',q.warranty);
+      field('Aprovação',({pending:'Aguardando cliente',approved:'Aprovado',rejected:'Recusado'} as any)[q.status]);
+    }
 
     sectionTitle('Cliente');
     field('Nome / Razão Social', order.customer?.name);

@@ -1,3 +1,4 @@
+import { ServiceOrderQuote, type Quote } from '../components/ServiceOrderQuote'
 import { ServiceOrderTracking } from '../components/ServiceOrderTracking'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -19,6 +20,7 @@ interface Customer {
 interface Order {
   id: string
   number: number
+  quote?: Quote | null
   whatsapp?: string
   authorized?: boolean
   urgent?: boolean
@@ -116,8 +118,8 @@ export function ServiceOrderDetail() {
         customerReport: o.data.customerReport, diagnosis: o.data.diagnosis || '', observations: o.data.observations || '',
       })
       setConclusionDescription(o.data.conclusionDescription || '')
-      setPartsCost(String(o.data.partsCost ?? 0))
-      setLaborCost(String(o.data.laborCost ?? 0))
+      setPartsCost(String(o.data.quote?.status === 'approved' ? Math.max(0,o.data.quote.items.filter((i:any)=>i.kind==='product').reduce((sum:number,i:any)=>sum+i.quantity*i.price,0)-o.data.quote.discount) : o.data.partsCost ?? 0))
+      setLaborCost(String(o.data.quote?.status === 'approved' ? o.data.quote.total-Math.max(0,o.data.quote.items.filter((i:any)=>i.kind==='product').reduce((sum:number,i:any)=>sum+i.quantity*i.price,0)-o.data.quote.discount) : o.data.laborCost ?? 0))
     } catch {
       notify('Não foi possível carregar a ordem de serviço', 'error')
     } finally {
@@ -279,6 +281,7 @@ export function ServiceOrderDetail() {
       />
 
       <ServiceOrderTracking id={order.id} />
+      <ServiceOrderQuote id={order.id} quote={order.quote} initialDiagnosis={order.diagnosis} closed={isClosed} onSaved={load} />
       {/* Status */}
       <div className="card space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

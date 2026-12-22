@@ -281,6 +281,7 @@ export class ServiceOrdersService {
       const statuses = await this.findAllStatuses(true);
       const target = statuses.find((s) => s.key === dto.statusKey);
       if (!target) throw new BadRequestException('Status inválido');
+      if (order.quote && order.quote.status !== 'approved' && ['em_manutencao','concluida'].includes(target.key)) throw new BadRequestException('Aguarde a aprovação do orçamento');
       order.stageAt = new Date();
       order.deliveredAt = null;
       order.statusKey = target.key;
@@ -310,6 +311,7 @@ export class ServiceOrdersService {
 
   async conclude(id: string, dto: any, userId?: string): Promise<ServiceOrder> {
     const order = await this.findOne(id);
+    if (order.quote && order.quote.status !== 'approved') throw new BadRequestException('Aguarde a aprovação do orçamento');
     if (!dto.conclusionDescription) throw new BadRequestException('Descreva o que foi feito na conclusão');
     // Rede de seguranca do lado do servidor (o front ja exige isso antes de habilitar o botao):
     // sem a foto do depois, o comparativo "antes x depois" do PDF enviado ao cliente na conclusao
@@ -324,6 +326,7 @@ export class ServiceOrdersService {
     order.partsCost = Number(dto.partsCost || 0);
     order.laborCost = Number(dto.laborCost || 0);
     order.totalCost = Number(order.partsCost) + Number(order.laborCost);
+    if (order.quote?.status === 'approved' && Math.round(order.totalCost*100) !== Math.round(order.quote.total*100)) throw new BadRequestException('O valor final deve corresponder ao orçamento aprovado');
     order.completedAt = new Date();
     order.stageAt = new Date();
     if (finalStatus) order.statusKey = finalStatus.key;
