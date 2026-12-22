@@ -1,3 +1,4 @@
+import { EquipmentLabelReader } from '../components/EquipmentLabelReader'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -145,6 +146,14 @@ export function ServiceOrderForm() {
 
       <div className="card space-y-4">
         <h2 className="font-semibold text-gray-900 dark:text-white">02 · Equipamento</h2>
+        <EquipmentLabelReader files={extra.foto_etiqueta || []}
+          current={{ brand, model, serialNumber }}
+          onFiles={files => setExtra(prev => ({ ...prev, foto_etiqueta: files }))}
+          onApply={fields => {
+            setBrand(fields.brand)
+            setModel(fields.model)
+            setSerialNumber(fields.serialNumber)
+          }} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Equipamento</label>
@@ -163,7 +172,6 @@ export function ServiceOrderForm() {
             <input className="input" value={serialNumber} onChange={e => setSerialNumber(e.target.value)} />
           </div>
         </div>
-        {photos('foto_etiqueta','Etiqueta do equipamento')}
       </div>
       <div className="card space-y-4">
         <h2 className="font-semibold">03 · Vistoria de entrada</h2>

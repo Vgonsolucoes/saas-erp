@@ -9,6 +9,7 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "axios": "^1.6.2",
     "clsx": "^2.1.0",
     "date-fns": "^3.0.6",
@@ -20,7 +21,9 @@
     "react-dom": "^18.2.0",
     "react-hook-form": "^7.49.2",
     "react-router-dom": "^6.21.0",
-    "recharts": "^2.10.3"
+    "recharts": "^2.10.3",
+    "tesseract.js": "^6.0.1",
+    "tesseract.js-core": "^6.0.0"
   },
   "devDependencies": {
     "@types/jsbarcode": "^3.11.4",
