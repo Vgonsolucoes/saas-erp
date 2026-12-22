@@ -13,7 +13,7 @@
     "migration:run": "npm run typeorm -- migration:run -d src/config/database.config.ts",
     "migration:revert": "npm run typeorm -- migration:revert -d src/config/database.config.ts",
     "seed": "ts-node src/database/seeds/seed.ts",
-    "test:scope": "nest build && node --test test/tenant-scope.test.js test/rate-limit.test.js"
+    "test:scope": "nest build && node --test test/tenant-scope.test.js test/rate-limit.test.js test/service-order-notifications.test.js"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.8.15",

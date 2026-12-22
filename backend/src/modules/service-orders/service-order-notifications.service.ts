@@ -69,7 +69,12 @@ export class ServiceOrderNotificationsService implements OnModuleInit, OnModuleD
   }
   async dispatch(jobId:string,tenantId:string) {
     return runInTenant(tenantId,async()=>{
-      const [job]=await this.db.query("UPDATE service_order_notifications SET status='processing',updated_at=NOW() WHERE id=$1 AND tenant_id=$2 AND status IN ('pending','disabled') RETURNING *",[jobId,tenantId]);
+      // PostgreSQL's TypeORM raw UPDATE result is [rows, rowCount]. End with SELECT
+      // so callers always receive the actual notification row.
+      const [job] = await this.db.query(`WITH claimed AS (
+        UPDATE service_order_notifications SET status='processing',updated_at=NOW()
+        WHERE id=$1 AND tenant_id=$2 AND status IN ('pending','disabled') RETURNING *
+      ) SELECT * FROM claimed`, [jobId,tenantId]);
       if(!job)return;
       let status='simulated',error=null;
       try {
