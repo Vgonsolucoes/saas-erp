@@ -65,9 +65,13 @@ export class ServiceOrdersService {
     if (this.tenantContext.getTenantId() && (await this.statusesRepository.count()) === 0) {
       await this.statusesRepository.save(this.statusesRepository.create(DEFAULT_ORDER_STATUSES.map((status) => ({ ...status, active: true }))));
     }
-    return this.statusesRepository.find({
+    const statuses = await this.statusesRepository.find({
       where: includeInactive ? {} : { active: true },
       order: { sortOrder: 'ASC' },
+    });
+    return statuses.map(status => {
+      const standard=DEFAULT_ORDER_STATUSES.find(item=>item.key===status.key);
+      return standard ? {...status,isFinal:standard.isFinal} : status;
     });
   }
 
@@ -87,7 +91,7 @@ export class ServiceOrdersService {
       label: String(dto.label).trim(),
       color: dto.color || '#6b7280',
       sortOrder: Number(maxOrder?.max || 0) + 1,
-      isFinal: Boolean(dto.isFinal),
+      isFinal: DEFAULT_ORDER_STATUSES.find(item=>item.key===key)?.isFinal ?? (dto.isFinal===true),
       active: true,
     });
     return this.statusesRepository.save(status);
@@ -99,7 +103,9 @@ export class ServiceOrdersService {
     if (dto.label !== undefined) status.label = String(dto.label).trim();
     if (dto.color !== undefined) status.color = dto.color;
     if (dto.sortOrder !== undefined) status.sortOrder = Number(dto.sortOrder);
-    if (dto.isFinal !== undefined) status.isFinal = Boolean(dto.isFinal);
+    const standard=DEFAULT_ORDER_STATUSES.find(item=>item.key===status.key);
+    if(standard)status.isFinal=standard.isFinal;
+    else if(dto.isFinal!==undefined)status.isFinal=dto.isFinal===true;
     if (dto.active !== undefined) status.active = Boolean(dto.active);
     return this.statusesRepository.save(status);
   }

@@ -47,6 +47,7 @@ const Operations = lazy(() => import('./pages/Operations').then(module => ({ def
 const Crm = lazy(() => import('./pages/Crm').then(module => ({ default: module.Crm })))
 const PrintAgents = lazy(() => import('./pages/PrintAgents'))
 const Laboratory = lazy(() => import('./pages/Laboratory'))
+const LaboratoryTV = lazy(() => import('./pages/LaboratoryTV'))
 const PublicTracking = lazy(() => import('./pages/PublicTracking'))
 const ServiceOrders = lazy(() => import('./pages/ServiceOrders').then(module => ({ default: module.ServiceOrders })))
 const ServiceOrderForm = lazy(() => import('./pages/ServiceOrderForm').then(module => ({ default: module.ServiceOrderForm })))
@@ -105,7 +106,7 @@ function App() {
               <Route path="security" element={<SuperAdminSecurity />} />
               <Route path="account" element={<SuperAdminAccount />} />
             </Route>
-            <Route path="/laboratorio/tv" element={<PrivateRoute><Laboratory tv /></PrivateRoute>} />
+            <Route path="/laboratorio/tv" element={<LaboratoryTV />} />
             <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<Dashboard />} />

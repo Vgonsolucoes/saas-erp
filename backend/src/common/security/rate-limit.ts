@@ -10,6 +10,7 @@ import { createHash } from 'crypto';
 const WINDOW_MS = 60_000;
 
 const PUBLIC_PATHS = [
+  /^\/api\/laboratory-displays\/request\b/,
   /^\/api\/auth\/(login|forgot-password|reset-password)\b/,
   /^\/api\/portal\/public\//,
   /^\/api\/super-admin\/auth\//,

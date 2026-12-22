@@ -1,3 +1,5 @@
+import { LaboratoryDisplayManager } from '../components/LaboratoryDisplayManager'
+import { useAuth } from '../contexts/AuthContext'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Clock, Maximize, Plus, Tv, Wrench } from 'lucide-react'
@@ -11,17 +13,20 @@ interface Order {
   serviceType?: string; customerReport?: string; statusKey: string; urgent: boolean
   openedAt: string; stageAt?: string; deadline?: string
 }
-interface Board { orders: Order[]; statuses: ServiceOrderStatusOption[] }
+export interface Board { orders: Order[]; statuses: ServiceOrderStatusOption[] }
 
 function elapsed(date: string, now: number) {
   const minutes = Math.max(0, Math.floor((now - Date.parse(date)) / 60000))
   return minutes < 60 ? minutes + ' min' : minutes < 1440 ? Math.floor(minutes / 60) + ' h' : Math.floor(minutes / 1440) + ' d'
 }
 
-export default function Laboratory({ tv = false }: { tv?: boolean }) {
+export default function Laboratory({ tv = false, externalBoard, externalFailed=false, onExit }: { tv?: boolean; externalBoard?:Board; externalFailed?:boolean; onExit?:()=>void }) {
+  const {isAdmin}=useAuth()
   const navigate = useNavigate()
-  const [board, setBoard] = useState<Board>()
-  const [failed, setFailed] = useState(false)
+  const [loadedBoard, setBoard] = useState<Board>()
+  const board=externalBoard||loadedBoard
+  const [loadFailed, setFailed] = useState(false)
+  const failed=externalBoard?externalFailed:loadFailed
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
   const [tech, setTech] = useState('')
@@ -30,6 +35,7 @@ export default function Laboratory({ tv = false }: { tv?: boolean }) {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(() => [innerWidth, innerHeight])
   useEffect(() => {
+    if(externalBoard)return
     let alive = true
     let timer: number
     async function load() {
@@ -41,7 +47,7 @@ export default function Laboratory({ tv = false }: { tv?: boolean }) {
     }
     load()
     return () => { alive = false; clearTimeout(timer) }
-  }, [tv, refresh])
+  }, [tv, refresh, Boolean(externalBoard)])
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), tv ? 1000 : 15000)
     const rotate = setInterval(() => setPage(p => p + 1), 12000)
@@ -57,7 +63,10 @@ export default function Laboratory({ tv = false }: { tv?: boolean }) {
     [o.number, o.customer?.name, o.serialNumber, o.brand, o.model, o.equipment, o.customerReport, o.serviceType].join(' ').toLowerCase().includes(query.trim().toLowerCase()) &&
     (!filter || (filter === 'late' ? overdue(o) : filter === 'urgent' ? o.urgent : o.statusKey === filter)))
   const stages = (board?.statuses || []).filter(s => s.key !== 'cancelada' && (!s.isFinal || s.key === 'concluida') && (s.active || orders.some(o => o.statusKey === s.key)))
-    .sort((a,b) => a.sortOrder - b.sortOrder)
+    .sort((a,b) => {
+      const priority:Record<string,number>={iniciando:1,cotando_pecas:2,aguardando_cliente:3,em_manutencao:4,concluida:5}
+      return (priority[a.key]??a.sortOrder)-(priority[b.key]??b.sortOrder)
+    })
   const metrics = [
     ['', 'No laboratório', orders.length], ['urgent', 'Prioridade alta', orders.filter(o => o.urgent).length],
     ['late', 'Em atraso', orders.filter(overdue).length], ['concluida', 'Para retirada', orders.filter(o => o.statusKey === 'concluida').length],
@@ -80,13 +89,14 @@ export default function Laboratory({ tv = false }: { tv?: boolean }) {
           <span>{screens.length > 1 && (page % screens.length + 1) + ' / ' + screens.length}</span>
           <time className="text-xl tabular-nums">{new Date(now).toLocaleString('pt-BR')}</time>
           <button aria-label="Tela cheia" onClick={() => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()}><Maximize /></button>
-          <Link to="/laboratorio">Sair</Link>
+          {onExit ? <button onClick={onExit}>Desconectar TV</button> : <Link to="/laboratorio">Sair</Link>}
         </> : <>
           <Link to="/laboratorio/tv" className="flex gap-2 items-center"><Tv size={18}/>Painel TV</Link>
           <Link to="/service-orders/new" className="btn btn-primary flex gap-2 items-center"><Plus size={16}/>Nova OS</Link>
         </>}
       </div>
     </header>
+    {!tv&&isAdmin&&<LaboratoryDisplayManager/>}
     {failed && <p role="alert" className="rounded-lg bg-amber-100 p-2 text-amber-900">Falha ao atualizar. Os dados podem estar desatualizados. Tentando novamente…</p>}
     {!board ? !failed && <p>Carregando ordens…</p> : <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -105,6 +115,7 @@ export default function Laboratory({ tv = false }: { tv?: boolean }) {
         </select>
         <span className="text-xs text-slate-500">{shown.length} OS · Atualização a cada 15 s</span>
       </div>}
+      {!shown.length&&<p className="text-sm text-slate-500">Nenhum equipamento pendente para os filtros selecionados.</p>}
       <div className="grid gap-3" style={{ gridTemplateColumns: tv ? 'repeat('+Math.max(1,visible.length)+', minmax(0,1fr))' : 'repeat(auto-fit,minmax(min(100%,212px),1fr))' }}>
         {visible.map(({ s,items,offset }) => <section key={s.key} className="min-w-0 rounded-xl bg-slate-100 p-2 dark:bg-slate-900 border-t-4" style={{borderColor:s.color}}>
           <h2 className="flex items-center justify-between gap-1 px-1 py-2 text-sm font-bold">{s.key === 'concluida' ? 'Para retirada' : s.label}

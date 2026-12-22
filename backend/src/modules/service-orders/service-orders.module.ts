@@ -1,3 +1,4 @@
+import { LaboratoryDisplayController } from './laboratory-display.controller';
 import { PrintAgentController } from './print-agent.controller';
 import { PrintAgentService } from './print-agent.service';
 import { ServiceOrderNotificationsService } from './service-order-notifications.service';
@@ -20,7 +21,7 @@ import { User } from '../users/entities/user.entity';
 @Module({
   imports: [TypeOrmModule.forFeature([ServiceOrder, ServiceOrderStatus, ServiceOrderAttachment, ServiceOrderEvent, FiscalConfig, User]), WhatsappModule, PlatformModule],
   providers: [PrintAgentService, ServiceOrderNotificationsService, ServiceOrderQuoteService, ServiceOrdersService, ServiceOrderPdfService],
-  controllers: [PrintAgentController, ServiceOrdersController, ServiceOrderTrackingController],
+  controllers: [LaboratoryDisplayController, PrintAgentController, ServiceOrdersController, ServiceOrderTrackingController],
   exports: [ServiceOrdersService],
 })
 export class ServiceOrdersModule {}
